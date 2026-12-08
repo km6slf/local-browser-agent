@@ -22,3 +22,8 @@ npm test           # unit tests
 npm run e2e        # end-to-end tests in Chromium and Edge (fake model server)
 npm run fixtures   # local test sites at http://127.0.0.1:5179/
 ```
+
+## License
+Apache-2.0, see [LICENSE](LICENSE). Third-party code: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Not affiliated with Anthropic, OpenCode or the Strata project.
