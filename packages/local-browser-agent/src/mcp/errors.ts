@@ -9,7 +9,7 @@ export const MSG = {
   DECLINED: 'The user declined this action. Do not try to do it another way.',
   USER_STEP: "This step is the user's (payment / password / access grant). Ask the user to do it in the browser.",
   STALE_SUFFIX: 'Take a new snapshot.',
-  // Not in the contract: the user pressed Stop in the side panel.
+  // The user pressed Stop in the side panel (code USER_STOPPED, or receipt.user "stopped").
   STOPPED: 'The user stopped this action in the browser. Do not try to do it another way unless the user asks.',
   timeout: (s: number) => `The browser did not answer within ${s} s.`,
 } as const;
@@ -55,6 +55,7 @@ export function mapResult(r: ClientResult): McpToolResult {
   if (code === 'NOT_PAIRED') return errorResult(MSG.NOT_PAIRED);
   if (code === 'USER_DECLINED' || code === 'DECLINED') return errorResult(MSG.DECLINED);
   if (code === 'USER_STEP') return errorResult(MSG.USER_STEP);
+  if (code === 'USER_STOPPED') return errorResult(MSG.STOPPED);
   if (code === 'TIMEOUT') {
     if (message.startsWith('The browser did not answer within')) return errorResult(message);
     return errorResult(MSG.timeout(30));

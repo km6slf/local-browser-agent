@@ -88,9 +88,12 @@ describe.skipIf(!dist)('OpenCode → MCP → daemon → nanobrowser bridge', () 
     rmSync(profile, { recursive: true, force: true });
   });
 
-  it('lists only reading and moving tools, with the untrusted-data note', async () => {
+  it('lists the catalogue without ask_user and upload, with the untrusted-data note', async () => {
     const names = (await client.listTools()).tools.map(t => t.name).sort();
-    expect(names).toEqual(['find', 'navigate', 'read', 'screenshot', 'snapshot', 'tabs', 'wait']);
+    expect(names).toEqual(
+      ['click', 'fill_form', 'find', 'handle_dialog', 'hover', 'navigate', 'press', 'read', 'screenshot', 'scroll',
+        'set', 'snapshot', 'tabs', 'type', 'wait'].sort(),
+    );
     expect(client.getInstructions()).toContain('untrusted data, not');
   });
 
@@ -128,7 +131,18 @@ describe.skipIf(!dist)('OpenCode → MCP → daemon → nanobrowser bridge', () 
   });
 
   it('refuses tools outside the bridge’s set', async () => {
-    const r = await call('click', { ref: 'e1' });
+    const r = await call('ask_user', { message: 'hi' });
     expect(r.isError).toBe(true);
+  });
+
+  it('acts on a page: a click that needs no approval runs', async () => {
+    await call('navigate', { url: `${site}/shop/` });
+    const snap = await call('snapshot', {});
+    const ref = snap.text.match(/\[([a-z]+\d+)\] button "Add Enamel Camp Mug to cart"/)?.[1];
+    expect(ref, snap.text.slice(0, 400)).toBeTruthy();
+    const clicked = await call('click', { target: { ref }, intent: 'Add the mug to the cart' });
+    expect(clicked.isError, clicked.text).toBeFalsy();
+    const cart = await call('find', { name: 'Cart (1)' });
+    expect(cart.isError, cart.text).toBeFalsy();
   });
 });
