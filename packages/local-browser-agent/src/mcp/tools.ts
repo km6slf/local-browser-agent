@@ -1,8 +1,24 @@
 import type { ToolSpec } from '../protocol.js';
 import { UNTRUSTED_SUFFIX } from './instructions.js';
 
-/** Phase-1 (read-only) tool names, listed when no browser is connected so the client still sees them. */
-export const FALLBACK_TOOLS = ['navigate', 'snapshot', 'find', 'read', 'screenshot', 'tabs', 'wait'] as const;
+/** The bridge's tool names, listed when no browser is connected so the client still sees them. */
+export const FALLBACK_TOOLS = [
+  'tabs',
+  'navigate',
+  'snapshot',
+  'find',
+  'read',
+  'screenshot',
+  'wait',
+  'click',
+  'set',
+  'fill_form',
+  'type',
+  'press',
+  'hover',
+  'scroll',
+  'handle_dialog',
+] as const;
 
 export interface McpTool {
   name: string;
@@ -31,6 +47,6 @@ export function fallbackTools(): McpTool[] {
     name,
     description: `Browser tool \`${name}\` (no browser is connected yet; calling it explains how to connect one).${UNTRUSTED_SUFFIX}`,
     inputSchema: { type: 'object', additionalProperties: true },
-    annotations: { readOnlyHint: true },
+    annotations: { readOnlyHint: false },
   }));
 }

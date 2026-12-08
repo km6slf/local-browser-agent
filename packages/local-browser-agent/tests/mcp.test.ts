@@ -31,7 +31,7 @@ async function mcp(port: number, dir: string) {
     reconnectMs: 0,
     onToolsChanged: () => server && notifyToolsChanged(server),
   });
-  server = createMcpServer(daemon);
+  server = createMcpServer(daemon, { waitForBrowserMs: 0 });
   const [ct, st] = InMemoryTransport.createLinkedPair();
   await server.connect(st);
   const client = new Client({ name: 'opencode', version: '1.0.0' });
@@ -75,7 +75,7 @@ describe('MCP server', () => {
     expect(client.getServerCapabilities()?.tools?.listChanged).toBe(true);
   });
 
-  it('lists the phase-1 fallback tools when no browser is connected, and calling one explains', async () => {
+  it('lists the fallback tools when no browser is connected, and calling one explains', async () => {
     ctx = await setup();
     const { client } = await mcp(ctx.daemon.port, ctx.dir);
     const { tools } = await client.listTools();
@@ -184,5 +184,42 @@ describe('mapResult', () => {
     const ok = mapResult({ type: 'result', id: '1', ok: true, content: [{ type: 'bogus' }, { type: 'text', text: 't' }], receipt: { user: 'did_it' } });
     expect(ok).toEqual({ content: [{ type: 'text', text: 't' }] });
     expect(MSG.NO_BROWSER.startsWith('No browser is connected. Run `local-browser-agent launch`')).toBe(true);
+  });
+});
+
+describe('first tool list', () => {
+  async function listWith(daemon: Parameters<typeof createMcpServer>[0], waitForBrowserMs: number) {
+    const server = createMcpServer(daemon, { waitForBrowserMs });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st);
+    const client = new Client({ name: 'opencode', version: '1.0.0' });
+    await client.connect(ct);
+    cleanups.push(() => client.close());
+    return client;
+  }
+  const real = [{ name: 'click', description: 'Click.', inputSchema: { type: 'object' }, readOnly: false }];
+
+  it('waits a few seconds for a paired browser that is still connecting', async () => {
+    const since = Date.now();
+    const daemon = {
+      tools: async () =>
+        Date.now() - since > 300
+          ? { connected: true, paired: true, tools: real }
+          : { connected: false, paired: true, tools: [] },
+      call: async () => ({ type: 'result', id: '1', ok: true, content: [] }) as any,
+    };
+    const client = await listWith(daemon, 3000);
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual(['click']);
+  });
+
+  it('does not wait when nothing is paired', async () => {
+    const daemon = {
+      tools: async () => ({ connected: false, paired: false, tools: [] }),
+      call: async () => ({ type: 'result', id: '1', ok: true, content: [] }) as any,
+    };
+    const client = await listWith(daemon, 10_000);
+    const since = Date.now();
+    expect((await client.listTools()).tools.map((t) => t.name)).toEqual([...FALLBACK_TOOLS]);
+    expect(Date.now() - since).toBeLessThan(1000);
   });
 });
