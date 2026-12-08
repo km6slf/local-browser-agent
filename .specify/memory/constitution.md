@@ -40,7 +40,7 @@ limit is a setting with a measured default.
 - Everything outside the extension (daemon, MCP server, installer, launcher) lives in this repo.
 
 ### VI. A safe bridge
-The bridge listens on `127.0.0.1` only, accepts the extension only with a pairing token and an origin of
+The bridge listens on `127.0.0.1` by default (another interface only by explicit opt-in, still token-checked), accepts the extension only with a pairing token and an origin of
 `chrome-extension://<the paired extension ID>`, never offers CDP, page script or `devtools`, and keeps every command
 bounded. Its token file is readable by the current user only.
 

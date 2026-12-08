@@ -1,0 +1,99 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import WebSocket from 'ws';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { INSTRUCTIONS } from '../src/mcp/instructions.js';
+import { Peer, TOOLS } from './helpers.js';
+
+// End-to-end over the built CLI (dist/): `pair`, then `mcp` over stdio, which starts the daemon itself.
+const CLI = resolve(__dirname, '..', 'dist', 'cli.js');
+const built = existsSync(CLI);
+
+function freePort(): Promise<number> {
+  return new Promise((res) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const p = (s.address() as { port: number }).port;
+      s.close(() => res(p));
+    });
+  });
+}
+
+describe.skipIf(!built)('cli (dist)', () => {
+  let dir: string;
+  let env: Record<string, string>;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'lba-cli-'));
+    env = { ...(process.env as Record<string, string>), LBA_STATE_DIR: dir };
+  });
+  afterAll(() => {
+    try {
+      const pid = Number(readFileSync(join(dir, 'daemon.pid'), 'utf8').split('\n')[0]);
+      process.kill(pid);
+    } catch {
+      /* not running */
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('pair validates its input', () => {
+    const bad = spawnSync(process.execPath, [CLI, 'pair', 'short'], { env, encoding: 'utf8' });
+    expect(bad.status).toBe(2);
+    const badId = spawnSync(process.execPath, [CLI, 'pair', 'a'.repeat(43), '--extension-id', 'xyz'], { env, encoding: 'utf8' });
+    expect(badId.status).toBe(2);
+  });
+
+  it('stubs exit non-zero', () => {
+    const r = spawnSync(process.execPath, [CLI, 'doctor'], { env, encoding: 'utf8' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/not implemented yet/);
+  });
+
+  it('mcp starts the daemon and serves the extension tools', async () => {
+    const token = randomBytes(32).toString('base64url');
+    execFileSync(process.execPath, [CLI, 'pair', token], { env });
+    expect(JSON.parse(readFileSync(join(dir, 'pairing.json'), 'utf8')).token).toBe(token);
+    const port = await freePort();
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [CLI, 'mcp', '--port', String(port)],
+      env,
+      stderr: 'pipe',
+    });
+    const client = new Client({ name: 'opencode', version: '1.0.0' });
+    await client.connect(transport);
+    try {
+      expect(client.getInstructions()).toBe(INSTRUCTIONS);
+      expect((await client.listTools()).tools.map((t) => t.name)).toContain('navigate');
+      expect(existsSync(join(dir, 'client-token'))).toBe(true);
+
+      const ext = new Peer(
+        new WebSocket(`ws://127.0.0.1:${port}/bridge`, { headers: { Origin: 'chrome-extension://abc' } }),
+      );
+      await ext.opened;
+      ext.ws.on('message', (d) => {
+        const m = JSON.parse(d.toString());
+        if (m.type === 'session.open') ext.send({ type: 'session.opened', session: m.session });
+        if (m.type === 'call') ext.send({ type: 'result', id: m.id, ok: true, content: [{ type: 'text', text: `ran ${m.tool}` }] });
+      });
+      ext.send({ type: 'hello', protocol: 1, token, tools: TOOLS });
+      await ext.next('welcome');
+      const r = await client.callTool({ name: 'snapshot', arguments: {} });
+      expect(r.content).toEqual([{ type: 'text', text: 'ran snapshot' }]);
+
+      const status = spawnSync(process.execPath, [CLI, 'status', '--port', String(port)], { env, encoding: 'utf8' });
+      expect(status.status).toBe(0);
+      expect(status.stdout).toMatch(/Daemon running:\s+yes/);
+      expect(status.stdout).toMatch(/Paired:\s+yes \(extension abc\)/);
+      expect(status.stdout).toMatch(/Extension connected: yes/);
+      ext.close();
+    } finally {
+      await client.close();
+    }
+  }, 30000);
+});

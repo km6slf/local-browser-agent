@@ -1,0 +1,36 @@
+import type { ToolSpec } from '../protocol.js';
+import { UNTRUSTED_SUFFIX } from './instructions.js';
+
+/** Phase-1 (read-only) tool names, listed when no browser is connected so the client still sees them. */
+export const FALLBACK_TOOLS = ['navigate', 'snapshot', 'find', 'read', 'screenshot', 'tabs', 'wait'] as const;
+
+export interface McpTool {
+  name: string;
+  description: string;
+  inputSchema: { type: 'object'; [k: string]: unknown };
+  annotations?: { readOnlyHint?: boolean };
+}
+
+function objectSchema(schema: Record<string, unknown>): McpTool['inputSchema'] {
+  // MCP requires an object schema at the top level.
+  if (schema.type === 'object') return schema as McpTool['inputSchema'];
+  return { ...schema, type: 'object' };
+}
+
+export function toMcpTools(specs: ToolSpec[]): McpTool[] {
+  return specs.map((t) => ({
+    name: t.name,
+    description: (t.description ?? '').trimEnd() + UNTRUSTED_SUFFIX,
+    inputSchema: objectSchema(t.inputSchema ?? {}),
+    annotations: { readOnlyHint: t.readOnly },
+  }));
+}
+
+export function fallbackTools(): McpTool[] {
+  return FALLBACK_TOOLS.map((name) => ({
+    name,
+    description: `Browser tool \`${name}\` (no browser is connected yet; calling it explains how to connect one).${UNTRUSTED_SUFFIX}`,
+    inputSchema: { type: 'object', additionalProperties: true },
+    annotations: { readOnlyHint: true },
+  }));
+}

@@ -6,26 +6,26 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 1: Setup
 - [x] T001 Fork nanobrowser to `km6slf/nanobrowser`, clone, branch `mcp-bridge` (2026-12-08)
-- [ ] T002 👤 Post the comment on nanobrowser#381 (draft in `specs/002-nanobrowser-mcp-bridge/issue-381-comment.md`): intent to build, scope, hardening, pairing and native-messaging questions
-- [ ] T003 Restructure this repo: remove the 001 WXT scaffold, move fixtures to `fixtures/` with `scripts/serve-fixtures.mjs`, mark 001 superseded
-- [ ] T004 [P] Package skeleton `packages/local-browser-agent` (TypeScript, Vitest, `cli.ts` with command stubs, `npm run fixtures`), CI workflow (lint, type-check, test)
-- [ ] T005 [P] (fork) Set up the toolchain (`corepack pnpm install`), run nanobrowser's CI checks locally to get a green baseline; add a CI workflow run on the fork
-- [ ] T006 (fork) Read `src/extension/` wiring (permissions, prompt-broker, run-manager, layer) and record in research R3 where the bridge module goes and how it gets the product policy
+- [x] T002 👤 Post the comment on nanobrowser#381 (draft in `specs/002-nanobrowser-mcp-bridge/issue-381-comment.md`): intent to build, scope, hardening, pairing and native-messaging questions (2026-12-08; posted by the user, with the bind made optional)
+- [x] T003 Restructure this repo: remove the 001 WXT scaffold, move fixtures to `fixtures/` with `scripts/serve-fixtures.mjs`, mark 001 superseded (2026-12-08)
+- [x] T004 [P] Package skeleton `packages/local-browser-agent` (TypeScript, Vitest, `cli.ts` with command stubs, `npm run fixtures`), CI workflow (lint, type-check, test) (2026-12-08; no CI workflow yet)
+- [x] T005 [P] (fork) Set up the toolchain (`corepack pnpm install`), run nanobrowser's CI checks locally to get a green baseline; add a CI workflow run on the fork (2026-12-08)
+- [x] T006 (fork) Read `src/extension/` wiring (permissions, prompt-broker, run-manager, layer) and record in research R3 where the bridge module goes and how it gets the product policy (2026-12-08; bridge in `src/extension/bridge/`, `createAgentSession` + `addPromptRoute`)
 
 ## Phase 2: Foundational
-- [ ] T007 Daemon: WebSocket server on 127.0.0.1, origin + token check, hello/welcome, ping/pong, size limits (`contracts/bridge-protocol.md`)
-- [ ] T008 [P] Pairing store and `pair` command (user-only file permissions)
-- [ ] T009 (fork) Bridge connection: connect out, hello with token, keepalive, reconnect with backoff, off by default
-- [ ] T010 (fork) Settings section "Outside agents (MCP bridge)": enable, token show/regenerate, connected clients, disconnect; strings in all three locales
-- [ ] T011 Unit tests for T007–T008 (bad token, wrong origin, oversize, reconnect)
+- [x] T007 Daemon: WebSocket server on 127.0.0.1, origin + token check, hello/welcome, ping/pong, size limits (`contracts/bridge-protocol.md`) (2026-12-08)
+- [x] T008 [P] Pairing store and `pair` command (user-only file permissions) (2026-12-08)
+- [x] T009 (fork) Bridge connection: connect out, hello with token, keepalive, reconnect with backoff, off by default (2026-12-08)
+- [x] T010 (fork) Settings section "Outside agents (MCP bridge)": enable, token show/regenerate, connected clients, disconnect; strings in all three locales (2026-12-08)
+- [x] T011 Unit tests for T007–T008 (bad token, wrong origin, oversize, reconnect) (2026-12-08)
 
 ## Phase 3: US1 + US3 – Read-only tools and pairing (P1) 🎯 MVP
-- [ ] T012 (fork) Sessions: `session.open/close` → layer session with its own tab scope
-- [ ] T013 (fork) Serve read-only tools (`navigate snapshot find read screenshot tabs wait`) through `src/browser-control/index.ts`; wrap with `untrusted()`; mask sensitive values
-- [ ] T014 MCP server (stdio): initialize with `instructions` (`contracts/mcp-server.md`), tools from the catalogue, start/attach to the daemon, error messages
+- [x] T012 (fork) Sessions: `session.open/close` → layer session with its own tab scope (2026-12-08)
+- [x] T013 (fork) Serve read-only tools (`navigate snapshot find read screenshot tabs wait`) through `src/browser-control/index.ts`; wrap with `untrusted()`; mask sensitive values (2026-12-08)
+- [x] T014 MCP server (stdio): initialize with `instructions` (`contracts/mcp-server.md`), tools from the catalogue, start/attach to the daemon, error messages (2026-12-08)
 - [ ] T015 Contract test: every page-content result is wrapped (SC-002)
-- [ ] T016 E2E: MCP SDK client → daemon → forked nanobrowser in Chrome for Testing → fixtures (article, shop, injection); measure SC-005
-- [ ] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style
+- [x] T016 E2E: MCP SDK client → daemon → forked nanobrowser in Chrome for Testing → fixtures (article, shop, injection); measure SC-005 (2026-12-08; `npm run test:e2e`, 6/6 in Chromium)
+- [ ] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style (unit tests done 2026-12-08; autorun scenario open)
 
 **Checkpoint M1**: OpenCode can read pages through nanobrowser.
 
