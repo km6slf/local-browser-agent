@@ -1,5 +1,7 @@
 # Implementation Plan: Local Browser Agent
 
+> **Superseded (2026-12-08)** by [002-nanobrowser-mcp-bridge](../002-nanobrowser-mcp-bridge/spec.md): the project now extends nanobrowser instead of building its own extension. Kept for history; the trial results are in [spike-nanobrowser.md](spike-nanobrowser.md).
+
 **Branch**: `001-browser-agent` | **Date**: 2026-12-07 | **Spec**: [spec.md](spec.md)
 **Input**: Feature specification from `specs/001-browser-agent/spec.md`
 

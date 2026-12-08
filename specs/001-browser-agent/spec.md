@@ -1,5 +1,7 @@
 # Feature Specification: Local Browser Agent (Chrome & Edge)
 
+> **Superseded (2026-12-08)** by [002-nanobrowser-mcp-bridge](../002-nanobrowser-mcp-bridge/spec.md): the project now extends nanobrowser instead of building its own extension. Kept for history; the trial results are in [spike-nanobrowser.md](spike-nanobrowser.md).
+
 **Feature Branch**: `001-browser-agent`
 **Created**: 2026-12-07
 **Status**: Draft

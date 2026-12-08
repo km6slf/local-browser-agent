@@ -1,5 +1,7 @@
 # Research: Strata Browser Agent
 
+> **Superseded (2026-12-08)** by [002-nanobrowser-mcp-bridge](../002-nanobrowser-mcp-bridge/spec.md): the project now extends nanobrowser instead of building its own extension. Kept for history; the trial results are in [spike-nanobrowser.md](spike-nanobrowser.md).
+
 Phase 0 output. Each decision: what we chose, why, and what we rejected. Licenses must be re-checked at
 pin time (constitution V).
 

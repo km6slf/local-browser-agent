@@ -1,0 +1,60 @@
+# Tasks: MCP bridge so OpenCode can use nanobrowser
+
+**Input**: spec.md, research.md, plan.md, data-model.md, contracts/
+Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in `km6slf/nanobrowser` branch
+`mcp-bridge`; otherwise this repo. 👤 = needs the user (outward-facing or manual).
+
+## Phase 1: Setup
+- [x] T001 Fork nanobrowser to `km6slf/nanobrowser`, clone, branch `mcp-bridge` (2026-12-08)
+- [ ] T002 👤 Post the comment on nanobrowser#381 (draft in `specs/002-nanobrowser-mcp-bridge/issue-381-comment.md`): intent to build, scope, hardening, pairing and native-messaging questions
+- [ ] T003 Restructure this repo: remove the 001 WXT scaffold, move fixtures to `fixtures/` with `scripts/serve-fixtures.mjs`, mark 001 superseded
+- [ ] T004 [P] Package skeleton `packages/local-browser-agent` (TypeScript, Vitest, `cli.ts` with command stubs, `npm run fixtures`), CI workflow (lint, type-check, test)
+- [ ] T005 [P] (fork) Set up the toolchain (`corepack pnpm install`), run nanobrowser's CI checks locally to get a green baseline; add a CI workflow run on the fork
+- [ ] T006 (fork) Read `src/extension/` wiring (permissions, prompt-broker, run-manager, layer) and record in research R3 where the bridge module goes and how it gets the product policy
+
+## Phase 2: Foundational
+- [ ] T007 Daemon: WebSocket server on 127.0.0.1, origin + token check, hello/welcome, ping/pong, size limits (`contracts/bridge-protocol.md`)
+- [ ] T008 [P] Pairing store and `pair` command (user-only file permissions)
+- [ ] T009 (fork) Bridge connection: connect out, hello with token, keepalive, reconnect with backoff, off by default
+- [ ] T010 (fork) Settings section "Outside agents (MCP bridge)": enable, token show/regenerate, connected clients, disconnect; strings in all three locales
+- [ ] T011 Unit tests for T007–T008 (bad token, wrong origin, oversize, reconnect)
+
+## Phase 3: US1 + US3 – Read-only tools and pairing (P1) 🎯 MVP
+- [ ] T012 (fork) Sessions: `session.open/close` → layer session with its own tab scope
+- [ ] T013 (fork) Serve read-only tools (`navigate snapshot find read screenshot tabs wait`) through `src/browser-control/index.ts`; wrap with `untrusted()`; mask sensitive values
+- [ ] T014 MCP server (stdio): initialize with `instructions` (`contracts/mcp-server.md`), tools from the catalogue, start/attach to the daemon, error messages
+- [ ] T015 Contract test: every page-content result is wrapped (SC-002)
+- [ ] T016 E2E: MCP SDK client → daemon → forked nanobrowser in Chrome for Testing → fixtures (article, shop, injection); measure SC-005
+- [ ] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style
+
+**Checkpoint M1**: OpenCode can read pages through nanobrowser.
+
+## Phase 4: US2 – Install and launch from OpenCode (P1)
+- [ ] T018 `launch`: Chrome for Testing (download on first use) or `--browser edge`, dedicated profile, `--load-extension`; MCP server auto-launches on first call and waits for the connection (bounded)
+- [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
+- [ ] T020 `install` / `uninstall`: `opencode mcp add --global browser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
+- [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
+- [ ] T022 `status` command
+- [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)
+
+## Phase 5: US4 – Actions under nanobrowser's rules (P2)
+- [ ] T024 (fork) Action tools through the product's permission policy (modes, site rules, user steps); `progress` while awaiting the user; outcomes in `receipt.user`
+- [ ] T025 (fork) Side panel shows bridge steps with the client's name; Stop ends the pending call
+- [ ] T026 MCP: map declined / user-step / stopped outcomes to the messages in `contracts/mcp-server.md`
+- [ ] T027 Safety e2e: payment page, place-order, password field, injection page in Ask and Auto (SC-003, SC-004)
+
+## Phase 6: US5 – One local model for both (P2)
+- [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
+- [ ] T029 `doctor`: model endpoint, `/health` images, conversation cache, bridge state, pairing
+- [ ] T030 Live suite: 001 `fixtures/tasks.json` through OpenCode + bridge + Strata (SC-007)
+
+## Phase 7: US6 – Hardening and upstream (P3)
+- [ ] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors
+- [ ] T032 Docs: user guide, OpenCode setup, security model
+- [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
+- [ ] T034 👤 Open the upstream PRs in the order of research R9, once #381 has maintainer agreement
+- [ ] T035 👤 File the trial finding (re-asking after a cancelled hand-over) upstream
+
+## Dependencies
+T002 early (buy-in may change the design). T003–T006 → Phase 2 → US1/US3 (MVP) → US2 → US4 → US5 → US6. T028 can run
+any time Strata is up.
