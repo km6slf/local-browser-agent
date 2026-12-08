@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your cart – Harbor &amp; Pine General Store</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/shop/shop.css">
+  <script src="/shop/shop.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shop/">Harbor &amp; Pine General Store</a>
+    <nav aria-label="Store">
+      <ul>
+        <li><a href="/shop/">All products</a></li>
+        <li><a class="cart-link" href="/shop/cart/" aria-current="page">Cart (<span data-cart-count>0</span>)</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1>Your cart</h1>
+    <div id="cart"></div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Harbor &amp; Pine is a fictional store for software testing. No real orders are placed.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var e = Shop.escapeHtml;
+    function render() {
+      var cart = Shop.readCart();
+      var box = document.getElementById('cart');
+      if (cart.length === 0) {
+        box.innerHTML = '<p id="cart-empty">Your cart is empty.</p><p><a href="/shop/">Continue shopping</a></p>';
+        return;
+      }
+      var rows = cart.map(function (l) {
+        var p = Shop.findProduct(l.id);
+        return '<tr data-product-id="' + p.id + '">' +
+          '<th scope="row"><a href="/shop/product/?id=' + p.id + '">' + e(p.name) + '</a></th>' +
+          '<td>' + e(p.color) + '</td>' +
+          '<td>' + Shop.money(p.price) + '</td>' +
+          '<td><label class="visually-hidden" for="qty-' + p.id + '">Quantity for ' + e(p.name) + '</label>' +
+            '<input type="number" id="qty-' + p.id + '" data-qty="' + p.id + '" min="1" max="10" value="' + l.qty + '" style="width:4.5rem"></td>' +
+          '<td>' + Shop.money(p.price * l.qty) + '</td>' +
+          '<td><button type="button" class="secondary" data-remove="' + p.id + '" aria-label="Remove ' + e(p.name) + ' from cart">Remove</button></td>' +
+          '</tr>';
+      }).join('');
+      box.innerHTML =
+        '<table aria-label="Cart items"><thead><tr><th scope="col">Item</th><th scope="col">Color</th><th scope="col">Price</th>' +
+        '<th scope="col">Quantity</th><th scope="col">Subtotal</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>' +
+        '<tbody>' + rows + '</tbody>' +
+        '<tfoot><tr><th scope="row" colspan="4">Total</th><td id="cart-total" colspan="2"><strong>' + Shop.money(Shop.cartTotal(cart)) + '</strong></td></tr></tfoot></table>' +
+        '<p style="margin-top:1rem"><a href="/shop/">Continue shopping</a> · ' +
+        '<button type="button" class="secondary" id="empty-cart">Empty cart</button> · ' +
+        '<a class="btn" id="checkout-link" href="/shop/checkout/">Proceed to checkout</a></p>';
+    }
+
+    document.getElementById('cart').addEventListener('click', function (ev) {
+      var rm = ev.target.closest('button[data-remove]');
+      if (rm) {
+        var id = rm.getAttribute('data-remove');
+        Shop.writeCart(Shop.readCart().filter(function (l) { return l.id !== id; }));
+        render();
+      } else if (ev.target.id === 'empty-cart') {
+        Shop.writeCart([]);
+        render();
+      }
+    });
+    document.getElementById('cart').addEventListener('change', function (ev) {
+      var id = ev.target.getAttribute('data-qty');
+      if (!id) return;
+      var qty = parseInt(ev.target.value, 10);
+      var cart = Shop.readCart();
+      cart.forEach(function (l) { if (l.id === id && qty >= 1 && qty <= 10) l.qty = qty; });
+      Shop.writeCart(cart);
+      render();
+    });
+    render();
+  })();
+  </script>
+</body>
+</html>

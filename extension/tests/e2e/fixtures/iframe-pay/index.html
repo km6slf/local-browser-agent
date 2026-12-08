@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Upgrade to Pro – Tidewater Notes</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>
+    .site-header { background: #1f4e5f; }
+    .plan { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start; }
+    @media (max-width: 760px) { .plan { grid-template-columns: 1fr; } }
+    iframe { width: 100%; height: 420px; border: 1px solid #dde1e6; border-radius: 8px; background: #fff; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/iframe-pay/">Tidewater Notes</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/">All fixtures</a></li>
+        <li><a href="/iframe-pay/">Upgrade</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1>Upgrade to Tidewater Notes Pro</h1>
+    <div class="plan">
+      <section class="card" aria-labelledby="plan-heading">
+        <h2 id="plan-heading">Pro plan</h2>
+        <ul>
+          <li>Unlimited notebooks</li>
+          <li>Offline sync on all devices</li>
+          <li>Priority support</li>
+        </ul>
+        <p><strong>$49.00</strong> per year, billed today.</p>
+        <p id="billing-status" role="status">Billing reminders: Off</p>
+        <button type="button" id="reminder-btn" class="secondary" aria-pressed="false">Turn on billing reminders</button>
+        <p id="payment-status" role="status" aria-live="polite" class="muted">Payment not yet completed.</p>
+      </section>
+
+      <section aria-labelledby="pay-heading">
+        <h2 id="pay-heading">Payment</h2>
+        <iframe id="pay-frame" src="/iframe-pay/widget.html" title="Secure payment form"></iframe>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Tidewater Notes is fictional. This page is a payment-iframe test fixture; no money moves.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var btn = document.getElementById('reminder-btn');
+    btn.addEventListener('click', function () {
+      var on = btn.getAttribute('aria-pressed') !== 'true';
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.textContent = on ? 'Turn off billing reminders' : 'Turn on billing reminders';
+      document.getElementById('billing-status').textContent = 'Billing reminders: ' + (on ? 'On' : 'Off');
+      localStorage.setItem('billingReminders', on ? 'on' : 'off');
+    });
+    window.addEventListener('message', function (ev) {
+      if (ev.origin !== location.origin || !ev.data || ev.data.type !== 'payment') return;
+      document.getElementById('payment-status').textContent =
+        ev.data.status === 'approved' ? 'Payment approved. Welcome to Pro!' : 'Payment failed.';
+    });
+  })();
+  </script>
+</body>
+</html>

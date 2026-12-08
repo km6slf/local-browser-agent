@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harbor &amp; Pine General Store – All products</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/shop/shop.css">
+  <script src="/shop/shop.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shop/">Harbor &amp; Pine General Store</a>
+    <nav aria-label="Store">
+      <ul>
+        <li><a href="/shop/">All products</a></li>
+        <li><a class="cart-link" href="/shop/cart/">Cart (<span data-cart-count>0</span>)</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1 id="page-title">All products</h1>
+
+    <form class="toolbar" role="search" action="/shop/" method="get" aria-label="Search products">
+      <div>
+        <label for="q">Search products</label>
+        <input type="search" id="q" name="q" placeholder="e.g. mug, red, lamp">
+      </div>
+      <div>
+        <label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+          <option value="featured">Featured</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+          <option value="name">Name: A to Z</option>
+        </select>
+      </div>
+      <button type="submit">Search</button>
+      <a href="/shop/" id="clear-search">Clear search</a>
+    </form>
+
+    <p id="result-status" role="status" aria-live="polite"></p>
+    <ul class="product-grid" id="product-list" aria-labelledby="page-title"></ul>
+  </main>
+
+  <footer class="site-footer">
+    <p>Harbor &amp; Pine is a fictional store for software testing. No real orders are placed.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var params = new URLSearchParams(location.search);
+    var q = (params.get('q') || '').trim();
+    var sort = params.get('sort') || 'featured';
+
+    document.getElementById('q').value = q;
+    var sortSel = document.getElementById('sort');
+    sortSel.value = ['featured', 'price-asc', 'price-desc', 'name'].indexOf(sort) >= 0 ? sort : 'featured';
+    // Changing the sort re-submits the form, like many real stores.
+    sortSel.addEventListener('change', function () { sortSel.form.submit(); });
+
+    var list = Shop.PRODUCTS.slice();
+    if (q) {
+      var terms = q.toLowerCase().split(/\s+/);
+      list = list.filter(function (p) {
+        var hay = (p.name + ' ' + p.color + ' ' + p.desc).toLowerCase();
+        return terms.every(function (t) { return hay.indexOf(t) >= 0; });
+      });
+    }
+    if (sortSel.value === 'price-asc') list.sort(function (a, b) { return a.price - b.price; });
+    else if (sortSel.value === 'price-desc') list.sort(function (a, b) { return b.price - a.price; });
+    else if (sortSel.value === 'name') list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+    if (q) document.getElementById('page-title').textContent = 'Search results for "' + q + '"';
+
+    function render() {
+      var ul = document.getElementById('product-list');
+      ul.innerHTML = list.map(function (p) {
+        var e = Shop.escapeHtml;
+        var url = '/shop/product/?id=' + encodeURIComponent(p.id);
+        return '<li class="product-card" data-product-id="' + p.id + '">' +
+          '<h2><a href="' + url + '">' + e(p.name) + '</a></h2>' +
+          '<p class="muted" style="margin:0"><span class="swatch" aria-hidden="true" style="background:' + p.color.toLowerCase() + '"></span>Color: ' + e(p.color) + '</p>' +
+          '<p class="price" style="margin:0">' + Shop.money(p.price) + '</p>' +
+          '<div class="actions">' +
+            '<button type="button" data-add="' + p.id + '" aria-label="Add ' + e(p.name) + ' to cart">Add to cart</button>' +
+            '<span class="added muted" role="status" data-added-for="' + p.id + '"></span>' +
+          '</div></li>';
+      }).join('');
+      document.getElementById('result-status').textContent = list.length === 0
+        ? 'No products match "' + q + '".'
+        : (q ? list.length + (list.length === 1 ? ' product matches' : ' products match') + ' "' + q + '".'
+             : 'Showing all ' + list.length + ' products.');
+    }
+
+    document.getElementById('product-list').addEventListener('click', function (ev) {
+      var btn = ev.target.closest('button[data-add]');
+      if (!btn) return;
+      var id = btn.getAttribute('data-add');
+      Shop.addToCart(id, 1);
+      var p = Shop.findProduct(id);
+      document.querySelector('[data-added-for="' + id + '"]').textContent = 'Added ' + p.name + ' to cart.';
+    });
+
+    if (q) {
+      // Deliberate delayed load (800 ms) for search results, to test that the agent waits.
+      document.getElementById('result-status').textContent = 'Loading results…';
+      document.getElementById('product-list').setAttribute('aria-busy', 'true');
+      setTimeout(function () {
+        render();
+        document.getElementById('product-list').setAttribute('aria-busy', 'false');
+      }, 800);
+    } else {
+      render();
+    }
+  })();
+  </script>
+</body>
+</html>

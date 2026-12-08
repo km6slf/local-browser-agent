@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Product – Harbor &amp; Pine General Store</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/shop/shop.css">
+  <script src="/shop/shop.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shop/">Harbor &amp; Pine General Store</a>
+    <nav aria-label="Store">
+      <ul>
+        <li><a href="/shop/">All products</a></li>
+        <li><a class="cart-link" href="/shop/cart/">Cart (<span data-cart-count>0</span>)</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <p><a href="/shop/">&larr; Back to all products</a></p>
+    <div id="product" class="card"></div>
+  </main>
+
+  <footer class="site-footer">
+    <p>Harbor &amp; Pine is a fictional store for software testing. No real orders are placed.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var id = new URLSearchParams(location.search).get('id');
+    var p = Shop.findProduct(id);
+    var box = document.getElementById('product');
+    var e = Shop.escapeHtml;
+    if (!p) {
+      document.title = 'Product not found – Harbor & Pine General Store';
+      box.innerHTML = '<h1>Product not found</h1><p>No product has the id "' + e(id || '') + '".</p>';
+      return;
+    }
+    document.title = p.name + ' – Harbor & Pine General Store';
+    box.setAttribute('data-product-id', p.id);
+    box.innerHTML =
+      '<h1 id="product-name">' + e(p.name) + '</h1>' +
+      '<dl>' +
+        '<dt>Price</dt><dd class="price" id="product-price">' + Shop.money(p.price) + '</dd>' +
+        '<dt>Color</dt><dd id="product-color"><span class="swatch" aria-hidden="true" style="background:' + p.color.toLowerCase() + '"></span>' + e(p.color) + '</dd>' +
+        '<dt>Item number</dt><dd id="product-sku">' + e(p.id) + '</dd>' +
+      '</dl>' +
+      '<p>' + e(p.desc) + '</p>' +
+      '<form id="add-form" aria-label="Add to cart">' +
+        '<label for="qty">Quantity</label> ' +
+        '<input id="qty" name="qty" type="number" min="1" max="10" value="1" style="width:5rem"> ' +
+        '<button type="submit">Add to cart</button>' +
+      '</form>' +
+      '<p id="add-status" role="status" aria-live="polite"></p>';
+
+    document.getElementById('add-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var qty = parseInt(document.getElementById('qty').value, 10);
+      var status = document.getElementById('add-status');
+      if (!(qty >= 1 && qty <= 10)) { status.textContent = 'Please choose a quantity from 1 to 10.'; status.className = 'error'; return; }
+      Shop.addToCart(p.id, qty);
+      status.className = 'notice';
+      status.innerHTML = 'Added ' + qty + ' × ' + e(p.name) + ' to your cart. <a href="/shop/cart/">View cart</a>';
+    });
+  })();
+  </script>
+</body>
+</html>

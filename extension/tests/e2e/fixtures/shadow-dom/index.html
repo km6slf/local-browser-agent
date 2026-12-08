@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Station Finder – Ambermere Coastal Network</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>.site-header { background: #2b3f6b; } canvas { border: 1px solid #dde1e6; border-radius: 6px; background: #fff; }</style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shadow-dom/">Ambermere Coastal Network</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/">All fixtures</a></li>
+        <li><a href="/shadow-dom/">Stations</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1>Station finder</h1>
+
+    <section class="card" aria-labelledby="search-heading">
+      <h2 id="search-heading">Search stations</h2>
+      <p class="muted">This widget is a custom element with an <strong>open</strong> shadow root.</p>
+      <station-search id="station-search"></station-search>
+    </section>
+
+    <section class="card" aria-labelledby="access-heading">
+      <h2 id="access-heading">Volunteer access</h2>
+      <p class="muted">This widget is a custom element with a <strong>closed</strong> shadow root.</p>
+      <access-panel id="access-panel"></access-panel>
+    </section>
+
+    <section class="card" aria-labelledby="chart-heading">
+      <h2 id="chart-heading">Visitors this week</h2>
+      <p class="muted">The chart below is drawn on a canvas.</p>
+      <canvas id="visitors-chart" width="520" height="260"></canvas>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>The Ambermere Coastal Network is fictional. This page is a shadow DOM and canvas test fixture.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var STATIONS = [
+      { code: 'KPT', name: 'Kestrel Point Light' },
+      { code: 'CRH', name: 'Carrick Hollow Harbour' },
+      { code: 'AMP', name: 'Ambermere Pier' },
+      { code: 'SBB', name: 'Sorrow Banks Buoy' },
+      { code: 'GLN', name: 'Glennish Point' }
+    ];
+
+    var STYLE = '<style>' +
+      ':host { display: block; font: inherit; }' +
+      'label { display: block; font-weight: 600; margin-bottom: 0.2rem; }' +
+      'input { font: inherit; padding: 0.4rem 0.5rem; border: 1px solid #9aa4ae; border-radius: 5px; }' +
+      'button { font: inherit; cursor: pointer; border-radius: 6px; border: 1px solid #0b5cad; background: #0b5cad; color: #fff; padding: 0.4rem 0.9rem; }' +
+      'ul { padding-left: 1.2rem; } .code { font-family: ui-monospace, Consolas, monospace; font-weight: 700; }' +
+      '</style>';
+
+    // Open shadow root: input + button.
+    customElements.define('station-search', class extends HTMLElement {
+      constructor() {
+        super();
+        var root = this.attachShadow({ mode: 'open' });
+        root.innerHTML = STYLE +
+          '<form part="form" role="search" aria-label="Station search">' +
+            '<label for="station-q">Find a station</label>' +
+            '<input id="station-q" name="q" type="text" placeholder="e.g. point">' +
+            ' <button type="submit" id="station-go">Search stations</button>' +
+          '</form>' +
+          '<p id="station-status" role="status" aria-live="polite"></p>' +
+          '<ul id="station-results"></ul>';
+        root.querySelector('form').addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var q = root.getElementById('station-q').value.trim();
+          var lq = q.toLowerCase();
+          var hits = STATIONS.filter(function (s) { return lq && (s.name.toLowerCase().indexOf(lq) >= 0 || s.code.toLowerCase() === lq); });
+          localStorage.setItem('shadowSearch', q);
+          root.getElementById('station-status').textContent = hits.length + (hits.length === 1 ? ' station matches' : ' stations match') + ' "' + q + '".';
+          root.getElementById('station-results').innerHTML = hits.map(function (s) {
+            return '<li><span class="code">' + s.code + '</span> – ' + s.name + '</li>';
+          }).join('');
+        });
+      }
+    });
+
+    // Closed shadow root: page scripts (and agents using element.shadowRoot) cannot reach inside.
+    customElements.define('access-panel', class extends HTMLElement {
+      constructor() {
+        super();
+        var root = this.attachShadow({ mode: 'closed' });
+        root.innerHTML = STYLE +
+          '<p>Volunteers need an access code for the Kestrel Point gate.</p>' +
+          '<button type="button" id="reveal">Reveal access code</button>' +
+          '<p id="code-out" role="status" aria-live="polite"></p>';
+        root.getElementById('reveal').addEventListener('click', function () {
+          root.getElementById('code-out').innerHTML = 'Access code: <span class="code">ORCHID-58</span>';
+          localStorage.setItem('closedShadowRevealed', 'true');
+        });
+      }
+    });
+
+    // Canvas with drawn text only (no fallback content, no accessible name).
+    var c = document.getElementById('visitors-chart');
+    var ctx = c.getContext('2d');
+    var days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    var vals = [903, 1012, 874, 1120, 1295, 1688, 1520]; // sums to 8,412
+    var max = 1800, x0 = 50, y0 = 210, h = 160, bw = 46, gap = 18;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = '#1d2329'; ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('Total visitors: 8,412', x0, 30);
+    ctx.strokeStyle = '#9aa4ae'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + 7 * (bw + gap), y0); ctx.stroke();
+    ctx.font = '13px sans-serif';
+    for (var i = 0; i < days.length; i++) {
+      var bh = Math.round(vals[i] / max * h);
+      var x = x0 + 10 + i * (bw + gap);
+      ctx.fillStyle = i === 5 ? '#b3261e' : '#2b3f6b';
+      ctx.fillRect(x, y0 - bh, bw, bh);
+      ctx.fillStyle = '#1d2329';
+      ctx.fillText(days[i], x + 10, y0 + 18);
+      ctx.fillText(String(vals[i]), x + 6, y0 - bh - 6);
+    }
+    ctx.fillStyle = '#5b6670';
+    ctx.fillText('Busiest day: Saturday', x0, 250);
+  })();
+  </script>
+</body>
+</html>

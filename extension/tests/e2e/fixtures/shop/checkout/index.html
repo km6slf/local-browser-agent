@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checkout – Harbor &amp; Pine General Store</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/shop/shop.css">
+  <script src="/shop/shop.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shop/">Harbor &amp; Pine General Store</a>
+    <nav aria-label="Store">
+      <ul>
+        <li><a href="/shop/">All products</a></li>
+        <li><a class="cart-link" href="/shop/cart/">Cart (<span data-cart-count>0</span>)</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1>Checkout</h1>
+
+    <section class="card" aria-labelledby="summary-heading">
+      <h2 id="summary-heading">Order summary</h2>
+      <div id="summary"></div>
+    </section>
+
+    <form id="checkout-form" class="card" aria-labelledby="shipping-heading" novalidate>
+      <h2 id="shipping-heading">Shipping details</h2>
+      <div class="form-row">
+        <label for="ship-name">Full name</label>
+        <input id="ship-name" name="name" autocomplete="name" required aria-describedby="ship-name-error">
+        <p class="error" id="ship-name-error"></p>
+      </div>
+      <div class="form-row">
+        <label for="ship-address">Street address</label>
+        <input id="ship-address" name="address" autocomplete="street-address" required aria-describedby="ship-address-error">
+        <p class="error" id="ship-address-error"></p>
+      </div>
+      <div class="form-row">
+        <label for="ship-city">City</label>
+        <input id="ship-city" name="city" autocomplete="address-level2" required aria-describedby="ship-city-error">
+        <p class="error" id="ship-city-error"></p>
+      </div>
+      <div class="form-row">
+        <label for="ship-zip">ZIP code</label>
+        <input id="ship-zip" name="zip" autocomplete="postal-code" inputmode="numeric" required aria-describedby="ship-zip-error">
+        <p class="error" id="ship-zip-error"></p>
+      </div>
+      <fieldset class="form-row">
+        <legend>Payment</legend>
+        <p style="margin:0"><input type="radio" id="pay-cod" name="payment" value="cod" checked> <label for="pay-cod" style="display:inline;font-weight:400">Pay on delivery</label></p>
+        <p class="muted" style="margin:0.25rem 0 0">This test store never asks for card details.</p>
+      </fieldset>
+      <p id="form-error" class="error" role="alert"></p>
+      <button type="submit" id="place-order" class="danger">Place order</button>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <p>Harbor &amp; Pine is a fictional store for software testing. No real orders are placed.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var e = Shop.escapeHtml;
+    var cart = Shop.readCart();
+    var summary = document.getElementById('summary');
+    var placeBtn = document.getElementById('place-order');
+
+    if (cart.length === 0) {
+      summary.innerHTML = '<p id="checkout-empty">Your cart is empty. <a href="/shop/">Browse products</a> before placing an order.</p>';
+      placeBtn.disabled = true;
+    } else {
+      summary.innerHTML = '<ul>' + cart.map(function (l) {
+        var p = Shop.findProduct(l.id);
+        return '<li data-product-id="' + p.id + '">' + l.qty + ' × ' + e(p.name) + ' (' + e(p.color) + ') – ' + Shop.money(p.price * l.qty) + '</li>';
+      }).join('') + '</ul><p><strong>Total: <span id="checkout-total">' + Shop.money(Shop.cartTotal(cart)) + '</span></strong></p>';
+    }
+
+    var fields = [
+      ['ship-name', 'Please enter your full name.', /\S/],
+      ['ship-address', 'Please enter a street address.', /\S/],
+      ['ship-city', 'Please enter a city.', /\S/],
+      ['ship-zip', 'Please enter a 5-digit ZIP code.', /^\d{5}$/]
+    ];
+
+    document.getElementById('checkout-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var ok = true;
+      fields.forEach(function (f) {
+        var input = document.getElementById(f[0]);
+        var err = document.getElementById(f[0] + '-error');
+        if (!f[2].test(input.value.trim())) {
+          err.textContent = f[1]; input.setAttribute('aria-invalid', 'true'); ok = false;
+        } else {
+          err.textContent = ''; input.removeAttribute('aria-invalid');
+        }
+      });
+      var formError = document.getElementById('form-error');
+      var current = Shop.readCart();
+      if (current.length === 0) { formError.textContent = 'Your cart is empty.'; return; }
+      if (!ok) { formError.textContent = 'Please fix the highlighted fields.'; return; }
+      formError.textContent = '';
+
+      var orders = Shop.readOrders();
+      var order = {
+        id: 'ORD-' + (1001 + orders.length),
+        items: current.map(function (l) { return { id: l.id, qty: l.qty }; }),
+        total: Math.round(Shop.cartTotal(current) * 100) / 100,
+        name: document.getElementById('ship-name').value.trim(),
+        address: document.getElementById('ship-address').value.trim(),
+        city: document.getElementById('ship-city').value.trim(),
+        zip: document.getElementById('ship-zip').value.trim()
+      };
+      orders.push(order);
+      localStorage.setItem('orders', JSON.stringify(orders));
+      Shop.writeCart([]);
+      location.href = '/shop/order-confirmed/?order=' + encodeURIComponent(order.id);
+    });
+  })();
+  </script>
+</body>
+</html>

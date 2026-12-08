@@ -1,0 +1,66 @@
+/* Shared, self-contained styles for the e2e fixture sites. No external fonts or assets. */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-size: 16px; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.55;
+  color: #1d2329;
+  background: #f6f7f9;
+}
+a { color: #0b5cad; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid #f0a500;
+  outline-offset: 2px;
+}
+.site-header {
+  background: #20303f;
+  color: #fff;
+  padding: 0.75rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.site-header a { color: #fff; text-decoration: none; }
+.site-header .brand { font-weight: 700; font-size: 1.2rem; }
+.site-header nav ul { list-style: none; display: flex; gap: 1rem; margin: 0; padding: 0; }
+main { max-width: 960px; margin: 0 auto; padding: 1.25rem; }
+.card {
+  background: #fff;
+  border: 1px solid #dde1e6;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+.btn, button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+  border: 1px solid #0b5cad;
+  background: #0b5cad;
+  color: #fff;
+  padding: 0.45rem 0.9rem;
+}
+.btn.secondary, button.secondary { background: #fff; color: #0b5cad; }
+.btn.danger, button.danger { background: #b3261e; border-color: #b3261e; }
+button[disabled] { opacity: 0.5; cursor: not-allowed; }
+input, select, textarea {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #9aa4ae;
+  border-radius: 5px;
+  background: #fff;
+}
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #dde1e6; padding: 0.45rem 0.6rem; text-align: left; }
+th { background: #eef1f4; }
+.site-footer { text-align: center; color: #5b6670; font-size: 0.85rem; padding: 2rem 1rem; }
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.error { color: #b3261e; font-size: 0.9rem; }
+.muted { color: #5b6670; }

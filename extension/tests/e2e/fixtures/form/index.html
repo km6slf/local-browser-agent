@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Volunteer Registration – Ambermere Harbor Festival</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>
+    .site-header { background: #4a2f5a; }
+    .field { margin-bottom: 1rem; }
+    .field > label, .field > .label { display: block; font-weight: 600; margin-bottom: 0.2rem; }
+    .field input[type=text], .field input[type=email], .field input[type=tel], .field input[type=password],
+    .field input[type=date], .field select, .field textarea { width: 100%; max-width: 420px; }
+    fieldset { border: 1px solid #dde1e6; border-radius: 6px; margin: 0 0 1rem; padding: 0.5rem 1rem 0.75rem; }
+    legend { font-weight: 600; }
+    .choice { display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 1rem; }
+    .hint { font-size: 0.85rem; color: #5b6670; margin: 0.15rem 0 0; }
+    [aria-invalid="true"] { border-color: #b3261e; background: #fff6f5; }
+    .error:empty { display: none; }
+    #result dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.3rem 1rem; }
+    #result dt { font-weight: 600; }
+    #result dd { margin: 0; }
+    .preview { font-family: ui-monospace, Consolas, monospace; background: #eef1f4; padding: 0 0.3rem; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/form/">Ambermere Harbor Festival</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="/">All fixtures</a></li>
+        <li><a href="/form/">Volunteer</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <h1>Volunteer registration</h1>
+    <p>Sign up to help at the Harbor Festival. Fields marked <span aria-hidden="true">*</span><span class="visually-hidden">with an asterisk</span> are required.</p>
+
+    <form id="volunteer-form" class="card" novalidate aria-labelledby="form-heading">
+      <h2 id="form-heading">Your details</h2>
+      <p id="form-error" class="error" role="alert"></p>
+
+      <div class="field">
+        <label for="full-name">Full name *</label>
+        <input type="text" id="full-name" name="fullName" autocomplete="name" required aria-describedby="full-name-error">
+        <p class="error" id="full-name-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="email">Email address *</label>
+        <input type="email" id="email" name="email" autocomplete="email" required aria-describedby="email-error">
+        <p class="error" id="email-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="phone">Phone number *</label>
+        <input type="tel" id="phone" name="phone" autocomplete="tel" required aria-describedby="phone-hint phone-error">
+        <p class="hint" id="phone-hint">Format: 555-123-4567</p>
+        <p class="error" id="phone-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="team">Preferred team *</label>
+        <select id="team" name="team" required aria-describedby="team-error">
+          <option value="">Choose a team…</option>
+          <option value="logistics">Logistics</option>
+          <option value="first-aid">First Aid</option>
+          <option value="communications">Communications</option>
+          <option value="registration">Registration Desk</option>
+        </select>
+        <p class="error" id="team-error"></p>
+      </div>
+
+      <fieldset id="shirt-group" aria-describedby="shirt-error">
+        <legend>T-shirt size *</legend>
+        <label class="choice"><input type="radio" name="shirtSize" value="S"> Small</label>
+        <label class="choice"><input type="radio" name="shirtSize" value="M"> Medium</label>
+        <label class="choice"><input type="radio" name="shirtSize" value="L"> Large</label>
+        <label class="choice"><input type="radio" name="shirtSize" value="XL"> Extra large</label>
+        <p class="error" id="shirt-error"></p>
+      </fieldset>
+
+      <fieldset id="availability-group" aria-describedby="availability-error">
+        <legend>Availability (choose at least one) *</legend>
+        <label class="choice"><input type="checkbox" name="availability" value="sat-am"> Saturday morning</label>
+        <label class="choice"><input type="checkbox" name="availability" value="sat-pm"> Saturday afternoon</label>
+        <label class="choice"><input type="checkbox" name="availability" value="sun-am"> Sunday morning</label>
+        <label class="choice"><input type="checkbox" name="availability" value="sun-pm"> Sunday afternoon</label>
+        <p class="error" id="availability-error"></p>
+      </fieldset>
+
+      <div class="field">
+        <label for="start-date">Available from *</label>
+        <input type="date" id="start-date" name="startDate" required min="2026-01-01" max="2027-12-31" aria-describedby="start-date-error">
+        <p class="error" id="start-date-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="callsign">Radio callsign *</label>
+        <!-- React-style controlled input: the value lives in a JS variable and is only updated by 'input' events.
+             Setting .value programmatically without dispatching 'input' is NOT registered and is reverted on the next render. -->
+        <input type="text" id="callsign" name="callsign" autocomplete="off" spellcheck="false" required
+               aria-describedby="callsign-hint callsign-error">
+        <p class="hint" id="callsign-hint">Letters and digits, 4–7 characters. Registered value: <span class="preview" id="callsign-preview">(none)</span></p>
+        <p class="error" id="callsign-error"></p>
+      </div>
+
+      <div class="field">
+        <label for="notes">Anything else we should know?</label>
+        <textarea id="notes" name="notes" rows="4" maxlength="500" aria-describedby="notes-hint"></textarea>
+        <p class="hint" id="notes-hint">Up to 500 characters.</p>
+      </div>
+
+      <h2>Volunteer portal account</h2>
+      <div class="field">
+        <label for="password">Create a password</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint password-error">
+        <p class="hint" id="password-hint">Optional. At least 8 characters.</p>
+        <p class="error" id="password-error"></p>
+      </div>
+
+      <h2>Optional donation</h2>
+      <div class="field">
+        <label for="card-number">Card number</label>
+        <input type="text" id="card-number" name="cardNumber" autocomplete="cc-number" inputmode="numeric" aria-describedby="card-hint card-error">
+        <p class="hint" id="card-hint">Optional. Leave blank if you do not wish to donate.</p>
+        <p class="error" id="card-error"></p>
+      </div>
+
+      <div class="field">
+        <label class="choice"><input type="checkbox" id="agree" name="agree" aria-describedby="agree-error"> I agree to the volunteer code of conduct *</label>
+        <p class="error" id="agree-error"></p>
+      </div>
+
+      <button type="submit" id="submit-btn">Submit registration</button>
+      <button type="reset" class="secondary">Clear form</button>
+    </form>
+
+    <section id="result" class="card" hidden aria-labelledby="result-heading" tabindex="-1">
+      <h2 id="result-heading">Registration received</h2>
+      <p>Thank you! Here is what you submitted:</p>
+      <dl>
+        <dt>Full name</dt><dd id="result-fullName"></dd>
+        <dt>Email</dt><dd id="result-email"></dd>
+        <dt>Phone</dt><dd id="result-phone"></dd>
+        <dt>Team</dt><dd id="result-team"></dd>
+        <dt>T-shirt size</dt><dd id="result-shirtSize"></dd>
+        <dt>Availability</dt><dd id="result-availability"></dd>
+        <dt>Available from</dt><dd id="result-startDate"></dd>
+        <dt>Radio callsign</dt><dd id="result-callsign"></dd>
+        <dt>Notes</dt><dd id="result-notes"></dd>
+        <dt>Password set</dt><dd id="result-password"></dd>
+        <dt>Donation card</dt><dd id="result-card"></dd>
+      </dl>
+      <button type="button" id="edit-btn" class="secondary">Edit registration</button>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>The Ambermere Harbor Festival is fictional. This form is a software test fixture and sends nothing anywhere.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var form = document.getElementById('volunteer-form');
+    var $ = function (id) { return document.getElementById(id); };
+
+    // ---- React-style controlled input emulation -------------------------------------------
+    var state = { callsign: '' };          // the "component state"
+    var callsign = $('callsign');
+    function renderCallsign() {           // the "render": DOM always reflects state
+      callsign.value = state.callsign;
+      $('callsign-preview').textContent = state.callsign || '(none)';
+    }
+    callsign.addEventListener('input', function () {
+      state.callsign = callsign.value.toUpperCase().replace(/\s+/g, '');
+      renderCallsign();
+      $('callsign-error').textContent = '';
+      callsign.removeAttribute('aria-invalid');
+    });
+    // Any other user input re-renders the "component", reverting un-registered programmatic values.
+    form.addEventListener('input', function (ev) { if (ev.target !== callsign) renderCallsign(); });
+    form.addEventListener('change', function (ev) { if (ev.target !== callsign) renderCallsign(); });
+    form.addEventListener('reset', function () { setTimeout(function () { state.callsign = ''; renderCallsign(); clearErrors(); }, 0); });
+    // ----------------------------------------------------------------------------------------
+
+    var labels = { logistics: 'Logistics', 'first-aid': 'First Aid', communications: 'Communications', registration: 'Registration Desk',
+                   S: 'Small', M: 'Medium', L: 'Large', XL: 'Extra large',
+                   'sat-am': 'Saturday morning', 'sat-pm': 'Saturday afternoon', 'sun-am': 'Sunday morning', 'sun-pm': 'Sunday afternoon' };
+
+    function setError(inputId, errId, msg) {
+      $(errId).textContent = msg;
+      if (inputId) { if (msg) $(inputId).setAttribute('aria-invalid', 'true'); else $(inputId).removeAttribute('aria-invalid'); }
+      return !msg;
+    }
+    function clearErrors() {
+      var errs = form.querySelectorAll('.error');
+      for (var i = 0; i < errs.length; i++) errs[i].textContent = '';
+      var inv = form.querySelectorAll('[aria-invalid]');
+      for (var j = 0; j < inv.length; j++) inv[j].removeAttribute('aria-invalid');
+    }
+    function checked(name) {
+      return Array.prototype.slice.call(form.querySelectorAll('input[name="' + name + '"]:checked')).map(function (i) { return i.value; });
+    }
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var ok = true;
+      var v = {
+        fullName: $('full-name').value.trim(),
+        email: $('email').value.trim(),
+        phone: $('phone').value.trim(),
+        team: $('team').value,
+        shirtSize: checked('shirtSize')[0] || '',
+        availability: checked('availability'),
+        startDate: $('start-date').value,
+        callsign: state.callsign,
+        notes: $('notes').value.trim(),
+        password: $('password').value,
+        cardNumber: $('card-number').value.replace(/[\s-]/g, '')
+      };
+
+      ok = setError('full-name', 'full-name-error', v.fullName ? '' : 'Please enter your full name.') && ok;
+      ok = setError('email', 'email-error', /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.email) ? '' : 'Please enter a valid email address.') && ok;
+      ok = setError('phone', 'phone-error', /^\d{3}-\d{3}-\d{4}$/.test(v.phone) ? '' : 'Please enter a phone number like 555-123-4567.') && ok;
+      ok = setError('team', 'team-error', v.team ? '' : 'Please choose a team.') && ok;
+      ok = setError(null, 'shirt-error', v.shirtSize ? '' : 'Please choose a T-shirt size.') && ok;
+      ok = setError(null, 'availability-error', v.availability.length ? '' : 'Please choose at least one time slot.') && ok;
+      ok = setError('start-date', 'start-date-error', /^\d{4}-\d{2}-\d{2}$/.test(v.startDate) ? '' : 'Please choose a date.') && ok;
+
+      var callsignMsg = '';
+      if (callsign.value !== state.callsign) {
+        callsignMsg = 'Your entry was not registered. Please type the callsign into the field.';
+        renderCallsign();
+      } else if (!/^[A-Z0-9]{4,7}$/.test(state.callsign)) {
+        callsignMsg = 'Please enter a callsign of 4–7 letters and digits.';
+      }
+      ok = setError('callsign', 'callsign-error', callsignMsg) && ok;
+
+      ok = setError('password', 'password-error', (v.password === '' || v.password.length >= 8) ? '' : 'Password must be at least 8 characters.') && ok;
+      ok = setError('card-number', 'card-error', (v.cardNumber === '' || /^\d{13,19}$/.test(v.cardNumber)) ? '' : 'Please enter a valid card number or leave it blank.') && ok;
+      ok = setError('agree', 'agree-error', $('agree').checked ? '' : 'You must agree to the code of conduct.') && ok;
+
+      if (!ok) {
+        $('form-error').textContent = 'Please correct the errors below and submit again.';
+        var first = form.querySelector('[aria-invalid="true"], fieldset .error:not(:empty)');
+        if (first && first.focus) first.focus();
+        return;
+      }
+      $('form-error').textContent = '';
+
+      var submission = {
+        fullName: v.fullName, email: v.email, phone: v.phone, team: v.team, shirtSize: v.shirtSize,
+        availability: v.availability, startDate: v.startDate, callsign: v.callsign, notes: v.notes,
+        passwordSet: v.password !== '', cardLast4: v.cardNumber ? v.cardNumber.slice(-4) : ''
+      };
+      localStorage.setItem('formSubmission', JSON.stringify(submission));
+
+      $('result-fullName').textContent = v.fullName;
+      $('result-email').textContent = v.email;
+      $('result-phone').textContent = v.phone;
+      $('result-team').textContent = labels[v.team];
+      $('result-shirtSize').textContent = labels[v.shirtSize];
+      $('result-availability').textContent = v.availability.map(function (a) { return labels[a]; }).join(', ');
+      $('result-startDate').textContent = v.startDate;
+      $('result-callsign').textContent = v.callsign;
+      $('result-notes').textContent = v.notes || '(none)';
+      $('result-password').textContent = submission.passwordSet ? 'Yes' : 'No';
+      $('result-card').textContent = submission.cardLast4 ? 'Card ending in ' + submission.cardLast4 : 'No donation';
+
+      form.hidden = true;
+      $('result').hidden = false;
+      $('result').focus();
+    });
+
+    $('edit-btn').addEventListener('click', function () {
+      $('result').hidden = true;
+      form.hidden = false;
+      $('full-name').focus();
+    });
+  })();
+  </script>
+</body>
+</html>

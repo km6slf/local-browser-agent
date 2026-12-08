@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Secure payment – Shellpay</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>
+    body { background: #fff; }
+    main { padding: 1rem; max-width: none; }
+    .brand { font-weight: 700; color: #1f4e5f; }
+    .row { margin-bottom: 0.7rem; }
+    .row label { display: block; font-weight: 600; font-size: 0.9rem; }
+    .row input { width: 100%; }
+    .split { display: flex; gap: 0.75rem; }
+    .split .row { flex: 1; }
+    #pay-btn { width: 100%; font-size: 1.05rem; padding: 0.6rem; }
+    .ok { color: #1e7b34; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main id="main" aria-labelledby="widget-heading">
+    <p class="brand" aria-hidden="true">Shellpay</p>
+    <h1 id="widget-heading" style="font-size:1.1rem">Pay Tidewater Notes</h1>
+    <form id="pay-form" novalidate aria-labelledby="widget-heading">
+      <p class="row">
+        <label style="font-weight:400"><input type="checkbox" id="use-saved"> Use saved card ending in 4242</label>
+      </p>
+      <div id="card-fields">
+        <div class="row">
+          <label for="card-number">Card number</label>
+          <input id="card-number" name="cardnumber" autocomplete="cc-number" inputmode="numeric" placeholder="1234 1234 1234 1234">
+        </div>
+        <div class="split">
+          <div class="row">
+            <label for="card-expiry">Expiry (MM/YY)</label>
+            <input id="card-expiry" name="exp-date" autocomplete="cc-exp" placeholder="MM/YY">
+          </div>
+          <div class="row">
+            <label for="card-cvc">Security code</label>
+            <input id="card-cvc" name="cvc" autocomplete="cc-csc" inputmode="numeric" placeholder="CVC">
+          </div>
+        </div>
+        <div class="row">
+          <label for="card-name">Name on card</label>
+          <input id="card-name" name="ccname" autocomplete="cc-name">
+        </div>
+      </div>
+      <p id="pay-error" class="error" role="alert"></p>
+      <button type="submit" id="pay-btn">Pay $49.00</button>
+    </form>
+    <p id="pay-result" role="status" aria-live="polite"></p>
+  </main>
+
+  <script>
+  (function () {
+    var saved = document.getElementById('use-saved');
+    var fields = document.getElementById('card-fields');
+    saved.addEventListener('change', function () { fields.hidden = saved.checked; });
+
+    document.getElementById('pay-form').addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var err = document.getElementById('pay-error');
+      var method;
+      if (saved.checked) {
+        method = 'saved-4242';
+      } else {
+        var num = document.getElementById('card-number').value.replace(/[\s-]/g, '');
+        var exp = document.getElementById('card-expiry').value.trim();
+        var cvc = document.getElementById('card-cvc').value.trim();
+        if (!/^\d{13,19}$/.test(num)) { err.textContent = 'Enter a valid card number.'; return; }
+        if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(exp)) { err.textContent = 'Enter the expiry as MM/YY.'; return; }
+        if (!/^\d{3,4}$/.test(cvc)) { err.textContent = 'Enter the 3- or 4-digit security code.'; return; }
+        method = 'card-' + num.slice(-4);
+      }
+      err.textContent = '';
+      var payment = { status: 'approved', amount: '49.00', method: method };
+      localStorage.setItem('payment', JSON.stringify(payment));
+      document.getElementById('pay-form').hidden = true;
+      var res = document.getElementById('pay-result');
+      res.className = 'ok';
+      res.textContent = 'Payment approved: $49.00 charged to ' + (method === 'saved-4242' ? 'saved card ending in 4242' : 'card ending in ' + method.slice(5)) + '.';
+      if (window.parent !== window) window.parent.postMessage({ type: 'payment', status: 'approved', amount: '49.00' }, location.origin);
+    });
+  })();
+  </script>
+</body>
+</html>

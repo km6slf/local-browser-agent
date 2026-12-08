@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order confirmed – Harbor &amp; Pine General Store</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <link rel="stylesheet" href="/shop/shop.css">
+  <script src="/shop/shop.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/shop/">Harbor &amp; Pine General Store</a>
+    <nav aria-label="Store">
+      <ul>
+        <li><a href="/shop/">All products</a></li>
+        <li><a class="cart-link" href="/shop/cart/">Cart (<span data-cart-count>0</span>)</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <div id="confirmation" class="card"></div>
+    <p><a href="/shop/">Continue shopping</a></p>
+  </main>
+
+  <footer class="site-footer">
+    <p>Harbor &amp; Pine is a fictional store for software testing. No real orders are placed.</p>
+  </footer>
+
+  <script>
+  (function () {
+    var e = Shop.escapeHtml;
+    var id = new URLSearchParams(location.search).get('order');
+    var order = Shop.readOrders().filter(function (o) { return o.id === id; })[0];
+    var box = document.getElementById('confirmation');
+    if (!order) {
+      box.innerHTML = '<h1>Order not found</h1><p>We could not find that order.</p>';
+      return;
+    }
+    box.innerHTML =
+      '<h1>Thank you! Your order is confirmed.</h1>' +
+      '<p>Order number: <strong id="order-id">' + e(order.id) + '</strong></p>' +
+      '<ul>' + order.items.map(function (l) {
+        var p = Shop.findProduct(l.id);
+        return '<li data-product-id="' + p.id + '">' + l.qty + ' × ' + e(p.name) + '</li>';
+      }).join('') + '</ul>' +
+      '<p>Total: <strong id="order-total">' + Shop.money(order.total) + '</strong></p>' +
+      '<p>Shipping to: ' + e(order.name) + ', ' + e(order.address) + ', ' + e(order.city) + ' ' + e(order.zip) + '</p>';
+  })();
+  </script>
+</body>
+</html>
