@@ -6,7 +6,7 @@
    ```
    npx -y local-browser-agent install
    ```
-   It adds the `browser` MCP server to OpenCode (`opencode mcp add --global browser -- npx -y local-browser-agent mcp`),
+   It adds the `nanobrowser` MCP server to OpenCode (`opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp`),
    downloads the forked nanobrowser, and tells you the one manual step:
 3. `npx local-browser-agent launch` opens a browser with nanobrowser. In nanobrowser: Settings → Providers → add
    Strata (as in the 001 trial), then Settings → Outside agents → turn on, copy the token, and run

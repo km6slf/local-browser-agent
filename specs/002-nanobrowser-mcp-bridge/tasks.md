@@ -32,7 +32,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 ## Phase 4: US2 – Install and launch from OpenCode (P1)
 - [ ] T018 `launch`: Chrome for Testing (download on first use) or `--browser edge`, dedicated profile, `--load-extension`; MCP server auto-launches on first call and waits for the connection (bounded)
 - [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
-- [ ] T020 `install` / `uninstall`: `opencode mcp add --global browser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
+- [ ] T020 `install` / `uninstall`: `opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
 - [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
 - [ ] T022 `status` command
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)

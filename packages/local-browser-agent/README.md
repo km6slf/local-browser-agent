@@ -18,7 +18,7 @@ Requires Node.js 20 or later.
 
 | Command | What it does |
 | --- | --- |
-| `local-browser-agent mcp [--port <n>]` | stdio MCP server, named `browser`. Point your MCP client at this command. If it cannot reach the daemon, it starts `local-browser-agent daemon` in the background and retries for up to 5 s. |
+| `local-browser-agent mcp [--port <n>]` | stdio MCP server, named `nanobrowser`. Point your MCP client at this command. If it cannot reach the daemon, it starts `local-browser-agent daemon` in the background and retries for up to 5 s. |
 | `local-browser-agent daemon [--port <n>] [--host <addr>]` | WebSocket daemon on `127.0.0.1:47811`. `--host` binds another interface, but only if you pass it, and it logs a warning. |
 | `local-browser-agent pair <token> [--extension-id <id>]` | Stores the pairing token from nanobrowser's Settings → Outside agents. |
 | `local-browser-agent status [--port <n>]` | Shows whether the daemon is running, whether it is paired, whether the extension is connected (with its tools), and the state directory. |
@@ -27,7 +27,7 @@ Requires Node.js 20 or later.
 OpenCode configuration (example):
 
 ```json
-{ "mcp": { "browser": { "type": "local", "command": ["local-browser-agent", "mcp"] } } }
+{ "mcp": { "nanobrowser": { "type": "local", "command": ["local-browser-agent", "mcp"] } } }
 ```
 
 Before any browser connects, the MCP server lists the phase-1 tools (`navigate`, `snapshot`, `find`, `read`,

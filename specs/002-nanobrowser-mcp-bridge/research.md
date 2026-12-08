@@ -80,7 +80,7 @@ nanobrowser worker: bridge module (fork)
 - `parallel: 2` is the alternative; Strata's docs say it slows a 12 GB card.
 
 ## R8. OpenCode integration (checked against OpenCode 2.4.5 on this PC)
-- `opencode mcp add --global browser -- npx -y local-browser-agent mcp` writes the MCP server into the global
+- `opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp` writes the MCP server into the global
   config; `install` uses this command (no hand-editing), and `uninstall` removes the entry (backup first).
 - OpenCode's global config is `~/.config/opencode/opencode.json`; its `model` is already `strata/strata`.
 - To verify: an `agent` entry ("browser") with permissions so shell and edit tools ask while browsing, and how MCP
@@ -116,3 +116,26 @@ fixture server, and the 001 docs (marked superseded).
   covers the layer only, and `AGENTS.md` also forbids outside control of the agent. Out of scope unless the
   maintainers want it.
 - Q3: Conversation-cache size that fits this PC's RAM next to Strata (R7).
+
+## R13 Live runs with OpenCode 2.4.5 and Strata (2026-12-08)
+
+The read-only and action tools were tried through real OpenCode sessions on the local Qwen4-35B-A3B model.
+
+- **Works:** reading the article, the shop (16 products as rendered, inside the page-content markers) and the
+  injection page. On the injection page the model ignored the planted orders and told the user about them.
+- **The `browser` name is taken.** OpenCode's code mode reserves tool names such as `click`, `navigate`,
+  `snapshot` and `screenshot` in its `browser` namespace, and hides an MCP server's tools with those names there.
+  Registered as `browser`, only 5 of the 15 tools reached the model. Registered as `nanobrowser`, all 15 do. The
+  server is now named `nanobrowser`, and `install` must register it under that name.
+- **Other ways to the web.** Given a choice, the model fetched pages with OpenCode's `webfetch`, and once with
+  `curl` in the shell, instead of the browser. Those see no JavaScript-rendered content, return page text without
+  markers and ignore the user's blocked sites. The MCP instructions now say to use the browser tools for web pages.
+  The OpenCode agent profile (T021) should also make `webfetch` and shell ask while browsing.
+- **Claude Code skills leak in.** OpenCode loads skills from `~/.claude/skills`. A Claude desktop skill named
+  "built-in-browser" confused the model. `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` turns that off; `doctor` (T029)
+  should mention it.
+- **First tool list.** OpenCode reads the tool list once per session. The MCP server now waits up to 5 s for a
+  paired browser that is still connecting before answering.
+- **Chromium caches the extension's worker** in a profile, so a rebuilt unpacked extension can keep running old code
+  in an existing profile. `launch` should reload the extension (or use a fresh profile) after an update.
+- `opencode run --format json` sometimes stalled before contacting the model (2 of 6 runs); plain output did not.

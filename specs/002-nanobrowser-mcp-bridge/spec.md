@@ -51,7 +51,7 @@ server to OpenCode's config and prepares the nanobrowser build. When a browser t
 launches a browser with nanobrowser (or uses the one already connected).
 
 **Acceptance Scenarios**:
-1. **Given** Node and OpenCode, **When** `install` runs, **Then** it adds the `browser` MCP server to OpenCode's
+1. **Given** Node and OpenCode, **When** `install` runs, **Then** it adds the `nanobrowser` MCP server to OpenCode's
    config (backing the file up first), downloads or builds the forked nanobrowser into a per-user folder, prints the
    one manual step (pairing) and how to undo it (`uninstall`). Running it twice changes nothing.
 2. **Given** no browser is connected, **When** the first tool call arrives, **Then** the MCP server runs `launch`: a

@@ -1,6 +1,6 @@
 # Contract: the MCP server OpenCode starts
 
-`local-browser-agent mcp`: stdio transport, current MCP spec, server name `browser`.
+`local-browser-agent mcp`: stdio transport, current MCP spec, server name `nanobrowser`. Clients register it as `nanobrowser`, not `browser`: OpenCode 2.4.5 reserves tool names such as `click`, `navigate` and `snapshot` in its code mode's `browser` namespace and hides an MCP server's tools of the same names there (found in a live run, 2026-12-08).
 
 ## Server instructions (sent at initialize)
 > These tools control a web browser through nanobrowser. Use them, not other fetch or download tools, to open and

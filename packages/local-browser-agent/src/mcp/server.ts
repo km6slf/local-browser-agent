@@ -31,7 +31,7 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
   const waitMs = options.waitForBrowserMs ?? 5000;
   let waited = false;
   const server = new Server(
-    { name: 'browser', version: VERSION },
+    { name: 'nanobrowser', version: VERSION },
     { capabilities: { tools: { listChanged: true } }, instructions: INSTRUCTIONS },
   );
 
