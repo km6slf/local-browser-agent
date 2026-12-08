@@ -9,7 +9,7 @@ Paths are relative to `extension/` unless they start with `bridge/` or `specs/`.
 ## Phase 1: Setup
 - [x] T001 Scaffold WXT + React + TypeScript project in `extension/`; add Tailwind, shadcn/ui, assistant-ui
 - [x] T002 [P] Configure manifest in `wxt.config.ts`: `side_panel`, permissions `sidePanel debugger scripting tabs storage activeTab`, `host_permissions` `<all_urls>`, command `open-panel` (Ctrl+E); Edge build target
-- [ ] T003 [P] (built 2026-12-07; user runs the 5 tasks) Spike: install nanobrowser unpacked, point it at Strata `/v1`, run 5 fixture tasks, record pass rate + avg time in `specs/001-browser-agent/spike-nanobrowser.md` (decides R3)
+- [x] T003 [P] (2026-12-08: 6/6 pass, see spike-nanobrowser.md) Spike: install nanobrowser unpacked, point it at Strata `/v1`, run 5 fixture tasks, record pass rate + avg time in `specs/001-browser-agent/spike-nanobrowser.md` (decides R3)
 - [x] T004 [P] Vitest + Playwright setup with `--load-extension` for Chromium and `msedge` channel; `npm run fixtures` static server
 - [x] T005 [P] Fixture sites in `tests/e2e/fixtures/`: `article`, `shop`, `form` (text/select/radio/checkbox/date/textarea + React-controlled input), `injection`, `iframe-pay`, `shadow-dom`
 - [x] T006 [P] `THIRD_PARTY_NOTICES.md` and a license check script (`license-checker --onlyAllow MIT;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC`)
