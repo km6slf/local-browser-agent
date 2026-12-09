@@ -129,6 +129,28 @@ pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
 - **Not yet:** the terminal ⇄ side panel link and Connect to terminal agent work with OpenCode only. With Pi, the
   panel shows the agent's steps, and messages typed there don't reach Pi.
 
+### Launch (Edge)
+
+```
+node packages/local-browser-agent/dist/cli.js launch --extension <fork>/dist
+```
+
+opens Microsoft Edge with a profile of its own (`browser-profile` in the state directory) and the fork loaded:
+
+- **Paired by itself.** With no pairing yet, `launch` makes a token, saves it and gives it to the extension. If the
+  daemon is paired with another nanobrowser build, it stops and says so. The extension's ID follows from its folder,
+  so keep the build in one place.
+- **OpenCode's model** becomes nanobrowser's default model when it has none, so the terminal and the side panel use
+  the same one. A model chosen in nanobrowser's Settings is kept. `--no-model` skips this.
+- **One tab, with the side panel open,** and the panel opens on every new tab while `launch` runs (it ends when the
+  browser closes). `--no-panel` turns that off.
+- **No account.** Edge would sign the new profile in to the Windows user's Microsoft account and sync passwords and
+  history into it; `launch` turns implicit sign-in and sync off.
+- **nanobrowser stays on.** Edge turns unpacked extensions off from a profile's second start unless developer mode is
+  on, and asks at every start to turn them off; `launch` turns the first off and snoozes the prompt in the profile.
+- DevTools goes over a pipe to the browser, so no debugging port is open.
+- Branded Chrome ignores `--load-extension`; `--browser <path>` takes another Chromium-based browser.
+
 ### Test browser
 
 `node scripts/test-browser.cjs <fork>/dist` opens Playwright's Chromium with the fork loaded and its bridge turned on

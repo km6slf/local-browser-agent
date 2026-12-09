@@ -21,6 +21,10 @@ import {
   type Check,
 } from './doctor/checks.js';
 import { VERSION } from './version.js';
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { extensionIdForPath, launchBrowser } from './launch/browser.js';
+import { nanobrowserModel } from './launch/model.js';
 
 const USAGE = `local-browser-agent ${VERSION}
 
@@ -32,7 +36,10 @@ Commands:
   pair <token> [--extension-id <id>]    Store the pairing token copied from nanobrowser's Settings
   status [--port <n>]                   Show whether the daemon runs, pairing, and the browser connection
   doctor [--port <n>]                   Check the daemon, pairing, browser, OpenCode setup and model server
-  install | uninstall | launch          Not implemented yet
+  launch [--browser edge|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
+                                        Open a browser with nanobrowser, paired, with its side panel and OpenCode's
+                                        model; runs until the browser closes
+  install | uninstall                   Not implemented yet
 
 State directory: ${statePaths().dir} (override with LBA_STATE_DIR)
 `;
@@ -178,6 +185,68 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 0;
 }
 
+async function cmdLaunch(argv: string[]): Promise<number> {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      browser: { type: 'string' },
+      extension: { type: 'string' },
+      profile: { type: 'string' },
+      port: { type: 'string' },
+      'no-panel': { type: 'boolean' },
+      'no-model': { type: 'boolean' },
+    },
+  });
+  const paths = statePaths();
+  const extensionDir = values.extension ?? join(paths.dir, 'extension');
+  const profileDir = values.profile ?? join(paths.dir, 'browser-profile');
+  const port = parsePort(values.port);
+  const expected = extensionIdForPath(extensionDir);
+  let pairing = readPairing(paths);
+  if (pairing?.extensionId && pairing.extensionId !== expected) {
+    err(
+      `The daemon is paired with extension ${pairing.extensionId}; the build at ${extensionDir} loads as ${expected}.
+` +
+        'Launch that same build (--extension <dir>), or pair this one: `local-browser-agent pair <new token>` with a token you choose.',
+    );
+    return 2;
+  }
+  if (!pairing) {
+    // A browser that launch opens is paired by launch: the token goes straight into the extension's storage.
+    pairing = { token: randomBytes(32).toString('base64url'), extensionId: expected, pairedAt: new Date().toISOString() };
+    writePairing(paths, pairing);
+    err(`Paired with extension ${expected} (saved ${paths.pairing}).`);
+  }
+  const daemon = new DaemonClient({ host: DEFAULT_HOST, port, paths, logger: { log() {} }, autoSpawn: true });
+  const up = await daemon.ensureConnected();
+  daemon.close();
+  if (!up) err('WARNING: the daemon did not start; the extension will connect once it runs.');
+  // nanobrowser's own agent gets OpenCode's default model, unless it has a model already.
+  let model;
+  if (values['no-model'] !== true) {
+    const { config } = readOpenCodeConfig(opencodeConfigPath());
+    const target = config ? defaultModel(config) : null;
+    if (target) model = nanobrowserModel(target);
+    else err("No default model with an address in OpenCode's config: choose one in nanobrowser's Settings.");
+  }
+  const launched = await launchBrowser({
+    ...(model ? { model } : {}),
+    ...(values.browser ? { browser: values.browser } : {}),
+    extensionDir,
+    profileDir,
+    token: pairing.token,
+    port,
+    panel: values['no-panel'] !== true,
+    log: (line) => err(line),
+  });
+  err(`Browser open (profile ${profileDir}). This command keeps the side panel on new tabs; it ends when the browser closes.`);
+  const stop = () => launched.child.kill();
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  await launched.exited;
+  return 0;
+}
+
 async function cmdDoctor(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { port: { type: 'string' }, host: { type: 'string' } } });
   const paths = statePaths();
@@ -266,9 +335,10 @@ export async function main(argv: string[]): Promise<number> {
       return cmdStatus(rest);
     case 'doctor':
       return cmdDoctor(rest);
+    case 'launch':
+      return cmdLaunch(rest);
     case 'install':
     case 'uninstall':
-    case 'launch':
       err(`local-browser-agent ${cmd}: not implemented yet.`);
       return 3;
     case '--version':
