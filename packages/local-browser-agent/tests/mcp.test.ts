@@ -6,7 +6,7 @@ import { createMcpServer, notifyToolsChanged } from '../src/mcp/server.js';
 import { DaemonClient } from '../src/mcp/daemon-client.js';
 import { INSTRUCTIONS } from '../src/mcp/instructions.js';
 import { MSG, mapResult } from '../src/mcp/errors.js';
-import { FALLBACK_TOOLS } from '../src/mcp/tools.js';
+import { FALLBACK_TOOLS, leanSchema } from '../src/mcp/tools.js';
 import { statePaths } from '../src/paths.js';
 import { connectedExtension, setup, type Ctx, type Peer } from './helpers.js';
 
@@ -221,5 +221,43 @@ describe('first tool list', () => {
     const since = Date.now();
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual([...FALLBACK_TOOLS]);
     expect(Date.now() - since).toBeLessThan(1000);
+  });
+});
+
+describe('leanSchema', () => {
+  it('drops what the model does not need and keeps the rest', () => {
+    const full = {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        tabId: { type: 'integer', minimum: -9007199254740991, maximum: 9007199254740991 },
+        timeoutMs: { type: 'integer', minimum: 1, maximum: 120000 },
+        intent: { type: 'string', maxLength: 500 },
+        expect: { type: 'object', properties: { url: { type: 'string' } } },
+        target: {
+          anyOf: [
+            { type: 'object', properties: { ref: { type: 'string', description: 'A ref such as "e12"' } } },
+            { type: 'object', properties: { role: { type: 'string' } }, required: ['role'] },
+            { type: 'object', properties: { selector: { type: 'string' } }, required: ['selector'] },
+          ],
+        },
+      },
+      required: ['target'],
+    };
+    expect(leanSchema(full)).toEqual({
+      type: 'object',
+      properties: {
+        tabId: { type: 'integer' },
+        timeoutMs: { type: 'integer', minimum: 1, maximum: 120000 },
+        intent: { type: 'string' },
+        target: {
+          anyOf: [
+            { type: 'object', properties: { ref: { type: 'string', description: 'A ref such as "a12"' } } },
+            { type: 'object', properties: { role: { type: 'string' } }, required: ['role'] },
+          ],
+        },
+      },
+      required: ['target'],
+    });
   });
 });
