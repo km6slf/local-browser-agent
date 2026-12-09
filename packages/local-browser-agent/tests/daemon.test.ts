@@ -1,3 +1,4 @@
+import { callDeadline } from '../src/daemon/server.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { readPairing } from '../src/state.js';
@@ -319,5 +320,15 @@ describe('relay', () => {
     expect(log).not.toContain(ctx.token);
     c.close();
     ext.close();
+  });
+});
+
+describe('callDeadline', () => {
+  it('gives a call the wait its timeoutMs asks for, plus room for the layer error', () => {
+    expect(callDeadline({}, 30_000)).toBe(30_000);
+    expect(callDeadline({ timeoutMs: 10_000 }, 30_000)).toBe(30_000);
+    expect(callDeadline({ timeoutMs: 60_000 }, 30_000)).toBe(65_000);
+    expect(callDeadline({ timeoutMs: 999_999 }, 30_000)).toBe(125_000);
+    expect(callDeadline({ timeoutMs: 'x' }, 30_000)).toBe(30_000);
   });
 });

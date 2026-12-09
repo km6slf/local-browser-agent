@@ -452,6 +452,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     if (bridge !== b) return reply(c, clientId, 'NOT_CONNECTED', 'The browser disconnected.');
     if (c.calls.has(clientId)) return reply(c, clientId, 'DUPLICATE_ID', 'A call with this id is still running.');
 
+    const deadlineMs = callDeadline(args, defaultDeadlineMs);
     const pc: PendingCall = {
       extId: String(++callSeq),
       clientId,
@@ -459,7 +460,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       bridge: b,
       tool,
       startedAt: Date.now(),
-      deadlineMs: defaultDeadlineMs,
+      deadlineMs,
       awaitingUser: false,
     };
     pending.set(pc.extId, pc);
@@ -471,7 +472,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       session: c.sessionId,
       tool,
       args,
-      deadlineMs: defaultDeadlineMs,
+      deadlineMs,
     });
     armDeadline(pc);
   }
@@ -555,4 +556,15 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       log.log('info', 'daemon stopped');
     },
   };
+}
+
+/** The layer's longest own wait (`timeoutMs`, 1–120000) plus room for its error to arrive before ours. */
+const LAYER_MAX_TIMEOUT_MS = 120_000;
+const LAYER_ERROR_ROOM_MS = 5_000;
+
+/** A call's deadline: the default, or the wait the tool's `timeoutMs` asks for plus room for the layer's own error. */
+export function callDeadline(args: Record<string, unknown>, defaultMs: number): number {
+  const t = args.timeoutMs;
+  if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) return defaultMs;
+  return Math.max(defaultMs, Math.min(t, LAYER_MAX_TIMEOUT_MS) + LAYER_ERROR_ROOM_MS);
 }
