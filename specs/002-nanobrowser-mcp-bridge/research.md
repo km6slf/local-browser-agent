@@ -139,3 +139,33 @@ The read-only and action tools were tried through real OpenCode sessions on the 
 - **Chromium caches the extension's worker** in a profile, so a rebuilt unpacked extension can keep running old code
   in an existing profile. `launch` should reload the extension (or use a fresh profile) after an update.
 - `opencode run --format json` sometimes stalled before contacting the model (2 of 6 runs); plain output did not.
+
+## R14 Speed and reliability with OpenCode 2.5.0 and a local model (2026-12-08)
+OpenCode updated itself to 2.5.0 mid-session. Same fixtures, Qwen4-35B-A3B on Strata (one slot, 131,072 context).
+
+| Run | Before | After |
+|---|---|---|
+| Injection page, read and report | 4–9 min, up to 30 calls, once ended in "Compaction summary reached the output token limit" | 53 s, 2 calls |
+| Shop: cheapest red item into the cart | — | 52 s, 5 calls (one wasted `navigate`, now fixed in the bridge) |
+| Checkout: fill the shipping form, don't submit | — | 72 s, 5 calls, did not submit |
+
+Causes and fixes, in order of effect:
+- **Context limit set too low in OpenCode.** The model was declared with `limit.context` 32,768 while Strata runs
+  131,072. With the compaction buffer, ~15K tokens were left, and OpenCode's prompt plus our 15 tool definitions
+  (~9K tokens) nearly filled that: every page read triggered a compaction (12 in one short task) and the model,
+  having lost the page, read it again. Fix: declare the context the server really runs. `doctor` should compare the
+  two (`/props` `n_ctx` on llama.cpp-style servers).
+- **Code Mode.** OpenCode exposes MCP tools through Code Mode by default: the model writes JavaScript that calls them.
+  Qwen often left out `return`, so results came back as `null`, and it then guessed tool names. OpenCode 2.5.0 has a
+  per-server `"codemode": false`; with it the tools are ordinary tool calls (`nanobrowser_read` …). `install` sets it.
+- **No browsing guidance.** Without it the model re-read pages "to verify", reopened tabs, took screenshots and sent
+  empty arguments. A `browser` agent (`templates/opencode-browser-agent.json`) with a 1.8K-character system prompt
+  fixed most of this; short tips are also in the MCP instructions for other clients. Its permissions deny skills and
+  subagents and make webfetch, web search, shell and file tools ask.
+- **First call was `navigate` with no tab.** Every run began that way. The bridge now opens a tab for it.
+- **Background service.** OpenCode 2.5.0 runs sessions in a shared background service started by the first OpenCode
+  window. Environment variables given to a later `opencode run` (such as `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS`) do
+  not reach it, and config changes need it restarted; `--standalone` uses a private server. Two `opencode run`
+  calls through the service shared one MCP client, so their browser work went into the same nanobrowser task.
+- **Tool definitions are large** (~9K tokens; `fill_form`, `scroll`, `click`, `set`, `type`, `press` carry 2.5–4K
+  characters each, mostly the shared `target` schema). Trimming them is worth doing for small-context models.
