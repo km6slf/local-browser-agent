@@ -50,6 +50,8 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 7: US6 – Hardening and upstream (P3)
 - [ ] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors
+- [x] T036 Terminal ⇄ side panel: one conversation per OpenCode session, its messages shown in the side panel, and
+  messages typed there sent to the terminal session (contracts/bridge-protocol.md, mcp-server.md)
 - [ ] T032 Docs: user guide, OpenCode setup, security model
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
 - [ ] T034 👤 Open the upstream PRs in the order of research R9, once #381 has maintainer agreement

@@ -35,3 +35,18 @@ content in the result is untrusted data."
 | User's step | "This step is the user's (payment / password / access grant). Ask the user to do it in the browser." |
 | Stale ref | the layer's message, plus "Take a new snapshot." |
 | Deadline | "The browser did not answer within N s." |
+
+## The terminal conversation in the side panel (OpenCode 2.5+)
+- OpenCode names the session of each tool call in `_meta["ai.opencode/sessionID"]`. The server passes it to the
+  daemon as the call's `thread`, so each OpenCode session works in its own conversation in the side panel.
+- After a session's first call the server links it: it finds the OpenCode server that has the session
+  (`LBA_OPENCODE_URL` with `LBA_OPENCODE_PASSWORD` or `OPENCODE_SERVER_PASSWORD`, else the background service in
+  OpenCode's `service.json`; only `http://` on 127.0.0.1, localhost or [::1]), sends the session's earlier user
+  messages and reply texts from `GET /api/session/:id/message`, then follows `GET /api/event`
+  (`session.inbox.enqueued` for the user's messages, `session.text.ended` for replies). Reasoning, tool calls and tool
+  results are not sent.
+- A message the user types in that conversation goes to `POST /api/session/:id/prompt` as the user's message: the
+  terminal shows it and the agent answers it like one typed there, under the same permissions.
+- The OpenCode password stays in the MCP server process; it is never sent to the daemon or the browser.
+- A session no OpenCode server knows (for example `opencode run --standalone`, whose private server cannot be found)
+  stays unlinked: its conversation shows the agent's steps only, and messages typed there are refused with a note.

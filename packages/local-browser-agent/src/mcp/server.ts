@@ -4,13 +4,19 @@ import { VERSION } from '../version.js';
 import { INSTRUCTIONS } from './instructions.js';
 import { MSG, errorResult, mapResult } from './errors.js';
 import { fallbackTools, toMcpTools } from './tools.js';
+import { OPENCODE_SESSION_META } from './opencode-link.js';
 import type { ToolsReply } from './daemon-client.js';
 import type { ClientResult } from '../protocol.js';
 
 /** What the MCP server needs from the daemon connection (DaemonClient implements it). */
 export interface DaemonApi {
   tools(): Promise<ToolsReply | null>;
-  call(tool: string, args: Record<string, unknown>, client?: string): Promise<ClientResult>;
+  call(tool: string, args: Record<string, unknown>, client?: string, thread?: string): Promise<ClientResult>;
+}
+
+/** What the MCP server needs from the terminal link (OpenCodeLink implements it). */
+export interface LinkApi {
+  watch(thread: string): Promise<boolean>;
 }
 
 /**
@@ -23,6 +29,8 @@ export interface McpServerOptions {
    * list once per session, so a list sent too early would leave them without the browser's real tools.
    */
   waitForBrowserMs?: number;
+  /** Links each calling session to its conversation in the side panel. */
+  link?: LinkApi;
 }
 
 const POLL_MS = 250;
@@ -52,8 +60,11 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { name, arguments: args } = req.params;
     const client = server.getClientVersion()?.name;
+    const thread = threadOf(req.params._meta);
     try {
-      const r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client);
+      const r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
+      // The thread's conversation is open in the side panel now: its messages can follow.
+      if (thread && options.link) void options.link.watch(thread);
       return mapResult(r);
     } catch (e) {
       return errorResult(`${MSG.NO_BROWSER} (${(e as Error).message})`);
@@ -61,6 +72,13 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
   });
 
   return server;
+}
+
+/** The client's own conversation a call belongs to (OpenCode names its session), if it says. */
+export function threadOf(meta: unknown): string | undefined {
+  if (!meta || typeof meta !== 'object') return undefined;
+  const v = (meta as Record<string, unknown>)[OPENCODE_SESSION_META];
+  return typeof v === 'string' && v.length > 0 && v.length <= 128 ? v : undefined;
 }
 
 /** Tell the client the tool list changed; ignored before the client has connected. */

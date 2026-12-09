@@ -5,7 +5,7 @@ import WebSocket from 'ws';
 import type { StatePaths } from '../paths.js';
 import { readClientToken } from '../state.js';
 import type { Logger } from '../log.js';
-import { MAX_FRAME_BYTES, parseJson, type ClientResult, type ToolSpec } from '../protocol.js';
+import { MAX_FRAME_BYTES, parseJson, type ClientResult, type ToolSpec, type TranscriptEntry } from '../protocol.js';
 
 export interface ToolsReply {
   connected: boolean;
@@ -27,6 +27,10 @@ export interface DaemonClientOptions {
   /** Upper bound for one call as seen from here (daemon enforces the real deadline). */
   callTimeoutMs?: number;
   onToolsChanged?: () => void;
+  /** A thread's conversation in the side panel was opened again and starts empty: send it the whole transcript. */
+  onThreadReopened?: (thread: string) => void;
+  /** The user typed a message for a thread in the side panel; resolves with whether the terminal took it. */
+  onPrompt?: (thread: string, text: string) => Promise<{ ok: boolean; message?: string }>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -127,7 +131,27 @@ export class DaemonClient {
       }
     } else if (m.type === 'tools-changed') {
       this.opts.onToolsChanged?.();
+    } else if (m.type === 'thread.reopened' && typeof m.thread === 'string') {
+      this.opts.onThreadReopened?.(m.thread);
+    } else if (m.type === 'prompt' && typeof m.id === 'string' && typeof m.thread === 'string') {
+      this.onPrompt(m.id, m.thread, m.text);
     }
+  }
+
+  private onPrompt(id: string, thread: string, text: unknown): void {
+    const ws = this.ws;
+    const answer = (ok: boolean, message?: string) =>
+      ws?.send(JSON.stringify({ type: 'prompt.result', id, ok, ...(message ? { message: message.slice(0, 500) } : {}) }));
+    if (typeof text !== 'string' || !this.opts.onPrompt) return answer(false, 'This client takes no messages.');
+    this.opts.onPrompt(thread, text).then(
+      (r) => answer(r.ok, r.message),
+      (e: unknown) => answer(false, (e as Error).message),
+    );
+  }
+
+  /** A thread's new messages, for its conversation in the side panel. Dropped while the daemon is unreachable. */
+  transcript(thread: string, entries: TranscriptEntry[]): void {
+    if (this.isConnected) this.ws?.send(JSON.stringify({ type: 'transcript', thread, entries }));
   }
 
   private spawnDaemon(): void {
@@ -199,7 +223,7 @@ export class DaemonClient {
     });
   }
 
-  async call(tool: string, args: Record<string, unknown>, client?: string): Promise<ClientResult> {
+  async call(tool: string, args: Record<string, unknown>, client?: string, thread?: string): Promise<ClientResult> {
     const id = String(++this.seq);
     if (!(await this.ensureConnected()) || !this.ws) {
       return { type: 'result', id, ok: false, error: { code: 'NOT_CONNECTED', message: 'daemon not reachable' } };
@@ -220,7 +244,7 @@ export class DaemonClient {
         clearTimeout(timer);
         resolve(r);
       });
-      ws.send(JSON.stringify({ type: 'call', id, tool, args, ...(client ? { client } : {}) }));
+      ws.send(JSON.stringify({ type: 'call', id, tool, args, ...(client ? { client } : {}), ...(thread ? { thread } : {}) }));
     });
   }
 

@@ -14,6 +14,21 @@ export const CLOSE = {
 } as const;
 
 export const MAX_FRAME_BYTES = 4 * 1024 * 1024;
+/** Longest message the user can send from the side panel to the terminal agent. */
+export const MAX_PROMPT_CHARS = 20_000;
+/** Longest single transcript entry; longer replies are cut with a note. */
+export const MAX_TRANSCRIPT_CHARS = 64_000;
+/** What this program offers beyond tool calls (sent in `welcome`). */
+export const FEATURES = ['transcript', 'prompt'] as const;
+
+export const TranscriptEntrySchema = z.object({
+  /** The terminal's id for the message or text part: the extension shows each id once. */
+  id: z.string().min(1).max(128),
+  role: z.enum(['user', 'assistant']),
+  text: z.string().max(MAX_TRANSCRIPT_CHARS),
+});
+export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
+
 
 export const ToolSpecSchema = z.object({
   name: z.string().min(1).max(128),
@@ -60,6 +75,13 @@ export const ExtensionFrameSchema = z.discriminatedUnion('type', [
     card: z.string().optional(),
   }),
   z.object({ type: z.literal('session.opened'), session: z.string() }),
+  /** Text the user typed in the session's conversation in the side panel, for the terminal agent. */
+  z.object({
+    type: z.literal('prompt'),
+    id: z.string().min(1).max(64),
+    session: z.string().min(1).max(64),
+    text: z.string().min(1).max(MAX_PROMPT_CHARS),
+  }),
 ]);
 
 export const ClientFrameSchema = z.discriminatedUnion('type', [
@@ -71,8 +93,26 @@ export const ClientFrameSchema = z.discriminatedUnion('type', [
     args: z.record(z.string(), z.unknown()).default({}),
     /** Optional, additive: the MCP client's name (from MCP initialize) for session.open. */
     client: z.string().max(64).optional(),
+    /**
+     * Optional, additive: the client's own conversation (OpenCode's session ID). Each thread works in its own
+     * conversation in the side panel; calls without one share the connection's default thread.
+     */
+    thread: z.string().min(1).max(128).optional(),
   }),
   z.object({ type: z.literal('ping') }),
+  /** The thread's messages, for its conversation in the side panel. */
+  z.object({
+    type: z.literal('transcript'),
+    thread: z.string().min(1).max(128),
+    entries: z.array(TranscriptEntrySchema).max(200),
+  }),
+  /** Whether a prompt from the side panel reached the terminal agent. */
+  z.object({
+    type: z.literal('prompt.result'),
+    id: z.string().min(1).max(64),
+    ok: z.boolean(),
+    message: z.string().max(500).optional(),
+  }),
 ]);
 
 /** What a client gets back for a call (wire shape on /client). */

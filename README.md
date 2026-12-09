@@ -35,10 +35,17 @@ Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B serv
   - Each outside agent works in its own task in nanobrowser's Recent tasks, named for the client, in Ask mode.
   - Steps that need approval wait for you in that task's side panel. Stop ends the agent's pending calls.
   - Each action is noted in the task with the purpose the agent gave.
+- **Terminal and side panel share the conversation** (OpenCode 2.5+):
+  - Each OpenCode session gets its own task in the side panel. It shows what you typed in the terminal and the
+    agent's replies, next to the agent's steps.
+  - What you type in that task's message box goes to the terminal session as your message, and the agent answers it
+    there and in the panel.
+  - Only your words and the agent's replies cross over. Page content never goes from the browser to the terminal
+    this way.
 - **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
 - **Tests:**
-  - nanobrowser's own suite (956 tests) passes with the bridge.
-  - This package has 40 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
+  - nanobrowser's own suite (961 tests) passes with the bridge.
+  - This package has 55 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages.
 
 Not yet done: the one-step `install` and `launch` commands, a release build of the fork, and acceptance on a clean
@@ -89,6 +96,13 @@ Next, in order:
    - File the trial finding upstream.
 
 ## Known issues
+
+**Terminal and side panel**
+- **Runs with `--standalone` aren't linked.** Their private OpenCode server can't be found, so their task shows only
+  the agent's steps, and messages typed there are refused with a note. The OpenCode window (the background service)
+  and `opencode run --server <url>` with `LBA_OPENCODE_URL` and `LBA_OPENCODE_PASSWORD` set are linked.
+- **A message typed in the panel reaches the terminal session even while the agent is working.** OpenCode adds it to
+  the running turn, as if you had typed it in the terminal.
 
 **Browser and extension**
 - **The side panel can't open by itself.** Chrome opens an extension's side panel only after a click, and extensions

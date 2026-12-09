@@ -25,15 +25,35 @@ Draft, to be agreed on nanobrowser#381 before the fork's PR. JSON text frames, o
 
 ## Client ⇄ daemon (`/client`)
 - `{ "type": "tools" }` → `{ "type": "tools", "connected": boolean, "tools": [...] }` (the extension's list, or empty).
-- `{ "type": "call", "id", "tool", "args" }` → `{ "type": "result", "id", ... }` (same shape as below). The daemon
-  opens a session with the extension for each client connection on its first call and closes it when the client
-  disconnects.
+- `{ "type": "call", "id", "tool", "args", "client"?, "thread"? }` → `{ "type": "result", "id", ... }` (same shape as
+  below). `thread` is the client's own conversation (OpenCode's session ID, from the call's
+  `_meta["ai.opencode/sessionID"]`). The daemon opens a session with the extension for each thread of a client on its
+  first call (calls without a thread share one) and closes them all when the client disconnects.
 - The daemon pushes `{ "type": "tools-changed" }` when the extension connects or disconnects.
+- `{ "type": "transcript", "thread", "entries": [ { "id", "role": "user" | "assistant", "text" } ] }` (at most 200
+  entries, 64,000 characters each): the thread's messages, forwarded to its session. If the thread's session is not
+  open on the current browser connection, the daemon opens it and answers `{ "type": "thread.reopened", "thread" }`;
+  the client then sends the whole transcript again.
+- Daemon → client: `{ "type": "prompt", "id", "thread", "text" }`, answered with
+  `{ "type": "prompt.result", "id", "ok", "message"? }` within 15 s.
 
 ## Sessions (one per MCP client)
 - Daemon → extension: `{ "type": "session.open", "session": "<id>", "client": "opencode" }`
   → `{ "type": "session.opened", "session": "<id>" }` (the extension creates a layer session with its own tab scope).
 - `{ "type": "session.close", "session": "<id>" }` on MCP disconnect.
+- `welcome` carries `"features": ["transcript", "prompt"]`; an extension that gets none keeps the conversation for
+  the agent's steps only.
+
+## The terminal conversation (sessions with a thread)
+- Daemon → extension: `{ "type": "transcript", "session", "entries": [ { "id", "role": "user" | "assistant", "text" } ] }`.
+  The extension shows each entry once (by id) as a message of the session's conversation: the user's words in the
+  terminal and the agent's replies. Only these go across: tool calls already show as steps, and tool results (page
+  content) are never sent. Nothing in a transcript runs anything in the browser.
+- Extension → daemon: `{ "type": "prompt", "id", "session", "text" }` (at most 20,000 characters): what the user typed
+  in that conversation's message box, only ever from the panel's own composer. The daemon hands it to the client of
+  the thread, which posts it to the terminal session as the user's message; the extension hears
+  `{ "type": "prompt.result", "id", "ok", "message"? }` and shows a refusal in the panel. A message that arrived comes
+  back in the transcript.
 
 ## Calls
 - Daemon → extension:

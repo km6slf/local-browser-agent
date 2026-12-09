@@ -8,6 +8,7 @@ import { fileLogger, stderrLogger } from './log.js';
 import { startDaemon, isLoopback } from './daemon/server.js';
 import { DaemonClient } from './mcp/daemon-client.js';
 import { createMcpServer, notifyToolsChanged } from './mcp/server.js';
+import { OpenCodeLink } from './mcp/opencode-link.js';
 import { VERSION } from './version.js';
 
 const USAGE = `local-browser-agent ${VERSION}
@@ -57,6 +58,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { port: { type: 'string' }, host: { type: 'string' } } });
   const logger = stderrLogger();
   let server: ReturnType<typeof createMcpServer> | null = null;
+  let link: OpenCodeLink | null = null;
   const daemon = new DaemonClient({
     host: values.host ?? DEFAULT_HOST,
     port: parsePort(values.port),
@@ -66,10 +68,15 @@ async function cmdMcp(argv: string[]): Promise<number> {
     onToolsChanged: () => {
       if (server) notifyToolsChanged(server);
     },
+    onThreadReopened: (thread) => link?.resend(thread),
+    onPrompt: (thread, text) =>
+      link ? link.prompt(thread, text) : Promise.resolve({ ok: false, message: 'Not linked to a terminal.' }),
   });
-  server = createMcpServer(daemon);
+  link = new OpenCodeLink({ logger, send: (thread, entries) => daemon.transcript(thread, entries) });
+  server = createMcpServer(daemon, { link });
   const transport = new StdioServerTransport();
   transport.onclose = () => {
+    link?.close();
     daemon.close();
     process.exit(0);
   };
