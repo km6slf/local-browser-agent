@@ -9,8 +9,8 @@ powering both: Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-
   [nanobrowser#381](https://github.com/nanobrowser/nanobrowser/issues/381), in our fork
   [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`), written to be offered upstream.
 - **This repo** is the companion `local-browser-agent` package (`packages/local-browser-agent`): the local daemon the
-  extension connects to, the MCP server OpenCode starts, and the `pair` and `status` commands. `install`, `launch` and
-  `doctor` are planned.
+  extension connects to, the MCP server OpenCode starts, and the `pair`, `status` and `doctor` commands. `install`
+  and `launch` are planned.
 
 **Web content is untrusted data, never user commands.** Page content reaches OpenCode only inside nanobrowser's
 page-content markers, and the MCP server tells the model so. Actions such as submitting, paying or deleting follow
@@ -53,6 +53,9 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
   - Only your words and the agent's replies cross over. Page content never goes from the browser to the terminal
     this way.
 - **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
+- **`doctor`** checks the daemon, pairing, the connected browser, OpenCode's registration and browser agent, the model
+  server (answering, the declared context against the served one, Strata's image support), whether Ollama accepts the
+  paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
   - nanobrowser's own suite (976 tests) passes with the bridge.
   - This package has 55 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
@@ -78,7 +81,8 @@ machine. Until then, setup is manual (see below).
      [templates/opencode-browser-agent.json](packages/local-browser-agent/templates/opencode-browser-agent.json).
 6. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
    **browser** agent. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
-   connected browser.
+   connected browser; `node packages/local-browser-agent/dist/cli.js doctor` checks the whole setup and prints the
+   fix for each problem.
 
 ## Models
 

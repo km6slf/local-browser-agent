@@ -8,7 +8,18 @@ import { fileLogger, stderrLogger } from './log.js';
 import { startDaemon, isLoopback } from './daemon/server.js';
 import { DaemonClient } from './mcp/daemon-client.js';
 import { createMcpServer, notifyToolsChanged } from './mcp/server.js';
-import { OpenCodeLink } from './mcp/opencode-link.js';
+import { OpenCodeLink, discoverServers } from './mcp/opencode-link.js';
+import {
+  defaultModel,
+  formatChecks,
+  modelChecks,
+  ollamaOriginCheck,
+  ollamaUrls,
+  openCodeChecks,
+  opencodeConfigPath,
+  readOpenCodeConfig,
+  type Check,
+} from './doctor/checks.js';
 import { VERSION } from './version.js';
 
 const USAGE = `local-browser-agent ${VERSION}
@@ -20,7 +31,8 @@ Commands:
   mcp [--port <n>]                      Run the stdio MCP server (OpenCode starts this)
   pair <token> [--extension-id <id>]    Store the pairing token copied from nanobrowser's Settings
   status [--port <n>]                   Show whether the daemon runs, pairing, and the browser connection
-  install | uninstall | launch | doctor Not implemented yet
+  doctor [--port <n>]                   Check the daemon, pairing, browser, OpenCode setup and model server
+  install | uninstall | launch          Not implemented yet
 
 State directory: ${statePaths().dir} (override with LBA_STATE_DIR)
 `;
@@ -166,6 +178,81 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 0;
 }
 
+async function cmdDoctor(argv: string[]): Promise<number> {
+  const { values } = parseArgs({ args: argv, options: { port: { type: 'string' }, host: { type: 'string' } } });
+  const paths = statePaths();
+  const checks: Check[] = [];
+  const major = Number(process.versions.node.split('.')[0]);
+  checks.push(
+    major >= 20
+      ? { name: 'Node', level: 'ok', detail: process.versions.node }
+      : { name: 'Node', level: 'fail', detail: process.versions.node, fix: 'Install Node 20 or later.' },
+  );
+  const pairing = readPairing(paths);
+  checks.push(
+    pairing
+      ? { name: 'Pairing', level: 'ok', detail: `extension ${pairing.extensionId ?? 'not pinned yet (pinned at its first connection)'}` }
+      : {
+          name: 'Pairing',
+          level: 'fail',
+          detail: `no pairing in ${paths.dir}`,
+          fix: 'In nanobrowser: Settings → Outside agents → Allow outside agents; then `local-browser-agent pair <token>`.',
+        },
+  );
+  const client = new DaemonClient({
+    host: values.host ?? DEFAULT_HOST,
+    port: parsePort(values.port),
+    paths,
+    logger: { log() {} },
+    autoSpawn: false,
+    reconnectMs: 0,
+  });
+  const tools = await client.tools();
+  client.close();
+  if (!tools) {
+    checks.push({
+      name: 'Daemon',
+      level: 'warn',
+      detail: 'not running',
+      fix: 'It starts with the first OpenCode session that uses the browser; `local-browser-agent daemon` starts it by hand.',
+    });
+  } else {
+    checks.push({ name: 'Daemon', level: 'ok', detail: 'running' });
+    checks.push(
+      tools.connected
+        ? { name: 'Browser', level: 'ok', detail: `nanobrowser connected, ${tools.tools.length} tools` }
+        : {
+            name: 'Browser',
+            level: 'warn',
+            detail: 'no nanobrowser connected',
+            fix: 'Open the browser with the paired nanobrowser (Settings → Outside agents shows the connection).',
+          },
+    );
+  }
+  const configPath = opencodeConfigPath();
+  const { config, error } = readOpenCodeConfig(configPath);
+  checks.push(...openCodeChecks(config, configPath, error));
+  if (config) {
+    checks.push(...(await modelChecks(defaultModel(config), fetch)));
+    for (const url of ollamaUrls(config)) {
+      const check = await ollamaOriginCheck(url, pairing?.extensionId, fetch);
+      if (check) checks.push(check);
+    }
+  }
+  const servers = discoverServers();
+  checks.push(
+    servers.length
+      ? { name: 'Terminal ⇄ side panel', level: 'ok', detail: `OpenCode's server found at ${servers.map((s) => s.url).join(', ')}` }
+      : {
+          name: 'Terminal ⇄ side panel',
+          level: 'info',
+          detail: 'no OpenCode background service running: sessions are linked to the side panel once OpenCode runs',
+        },
+  );
+  out(formatChecks(checks));
+  return checks.some((c) => c.level === 'fail') ? 1 : 0;
+}
+
 export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   switch (cmd) {
@@ -177,10 +264,11 @@ export async function main(argv: string[]): Promise<number> {
       return cmdPair(rest);
     case 'status':
       return cmdStatus(rest);
+    case 'doctor':
+      return cmdDoctor(rest);
     case 'install':
     case 'uninstall':
     case 'launch':
-    case 'doctor':
       err(`local-browser-agent ${cmd}: not implemented yet.`);
       return 3;
     case '--version':

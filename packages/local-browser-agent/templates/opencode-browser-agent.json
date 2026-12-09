@@ -1,13 +1,12 @@
 {
-  "$comment": "Merge into ~/.config/opencode/opencode.json (OpenCode 2.5). Sets the nanobrowser MCP server outside Code Mode and adds a 'browser' agent. Also set your local model's limit.context to the context your server really runs with (see README, Known issues).",
+  "$comment": "Merge into ~/.config/opencode/opencode.json (OpenCode 2.5). Sets the nanobrowser MCP server outside Code Mode and adds a 'browser' agent. Replace <path to this repo>: the package is not on npm, so never use `npx local-browser-agent`. Also set your local model's limit.context to the context your server really runs with (see README, Known issues).",
   "mcp": {
     "servers": {
       "nanobrowser": {
         "type": "local",
         "command": [
-          "npx",
-          "-y",
-          "local-browser-agent",
+          "node",
+          "<path to this repo>/packages/local-browser-agent/dist/cli.js",
           "mcp"
         ],
         "codemode": false

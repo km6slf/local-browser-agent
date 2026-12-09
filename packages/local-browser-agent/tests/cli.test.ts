@@ -49,9 +49,20 @@ describe.skipIf(!built)('cli (dist)', () => {
   });
 
   it('stubs exit non-zero', () => {
-    const r = spawnSync(process.execPath, [CLI, 'doctor'], { env, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [CLI, 'install'], { env, encoding: 'utf8' });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toMatch(/not implemented yet/);
+  });
+
+  it('doctor fails with the fixes when nothing is set up', () => {
+    const r = spawnSync(process.execPath, [CLI, 'doctor', '--port', '1'], {
+      env: { ...env, OPENCODE_CONFIG: join(dir, 'none.json'), XDG_STATE_HOME: join(dir, 'no-state') },
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/\[FAIL\] Pairing/);
+    expect(r.stdout).toMatch(/\[FAIL\] OpenCode config: .*none\.json: not found/);
+    expect(r.stdout).toMatch(/→ Run `local-browser-agent install`/);
   });
 
   it('mcp starts the daemon and serves the extension tools', async () => {

@@ -45,7 +45,9 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 6: US5 – One local model for both (P2)
 - [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
-- [ ] T029 `doctor`: model endpoint, `/health` images, conversation cache, bridge state, pairing
+- [x] T029 `doctor`: model endpoint (listed or answering, declared vs served context), `/health` images, bridge state,
+  pairing, OpenCode registration and agent, Ollama's origin check for the paired extension, the panel link (2026-12-09;
+  the conversation cache is measured under T028)
 - [ ] T030 Live suite: 001 `fixtures/tasks.json` through OpenCode + bridge + Strata (SC-007)
 
 ## Phase 7: US6 – Hardening and upstream (P3)
