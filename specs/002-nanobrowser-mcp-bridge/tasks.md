@@ -69,7 +69,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   client-neutral link. Pi already works over MCP without it (README → Pi), tested with Pi 1.9.0
 - [ ] T032 Docs: user guide, OpenCode setup, security model
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
-- [ ] T034 👤 Open the upstream PRs in the order of research R9, once #381 has maintainer agreement
+- [ ] T034 👤 Upstream PRs (research R9). On hold for the bridge: #381 was closed on 2026-12-09 by its author, not a
+  maintainer, because nanobrowser's AGENTS.md lists an MCP bridge as out of scope ("prototyping in your own fork … is
+  the best path"; the hardening list was called "the right starting point"). Stand-alone fixes (hit-test, T035) can
+  still be offered; the bridge only if a maintainer opens the scope
 - [ ] T035 👤 File the trial finding (re-asking after a cancelled hand-over) upstream
 
 ## Dependencies

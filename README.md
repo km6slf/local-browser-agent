@@ -7,7 +7,9 @@ powering both: Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-
 - **nanobrowser** is the browser agent: a Chrome/Edge side panel that reads pages and acts on them, with permission
   modes. We extend it with an MCP bridge, the design proposed in
   [nanobrowser#381](https://github.com/nanobrowser/nanobrowser/issues/381), in our fork
-  [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`), written to be offered upstream.
+  [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`). #381 was closed in December 2026
+  without a maintainer decision: nanobrowser's AGENTS.md lists an MCP bridge as out of scope, and prototyping in a fork
+  was suggested. The fork stays written so it could be offered upstream if the scope opens.
 - **This repo** is the companion `local-browser-agent` package (`packages/local-browser-agent`): the local daemon the
   extension connects to, the MCP server OpenCode starts, and the `pair`, `status` and `doctor` commands. `install`
   and `launch` are planned.
@@ -195,9 +197,9 @@ Next, in order:
    transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
 6. **Hardening and upstream.**
    - Reconnects after a worker restart, several clients, docs on the security model.
-   - Rebase on upstream. Offer the bridge to nanobrowser as separate PRs once #381 has maintainer agreement: the
-     hit-test fix, the bridge, then actions.
-   - File the trial finding upstream.
+   - Keep the fork rebased on upstream.
+   - Upstream: the MCP bridge is out of scope there for now (#381, closed). Fixes that stand on their own (the
+     hit-test fix, the trial finding) can still be offered; the bridge only if a maintainer opens the scope.
 
 ## Known issues
 
