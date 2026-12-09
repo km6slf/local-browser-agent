@@ -34,13 +34,13 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
 - [ ] T020 `install` / `uninstall`: `opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
 - [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
-- [ ] T022 `status` command
+- [x] T022 `status` command (2026-12-08)
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)
 
 ## Phase 5: US4 – Actions under nanobrowser's rules (P2)
-- [ ] T024 (fork) Action tools through the product's permission policy (modes, site rules, user steps); `progress` while awaiting the user; outcomes in `receipt.user`
-- [ ] T025 (fork) Side panel shows bridge steps with the client's name; Stop ends the pending call
-- [ ] T026 MCP: map declined / user-step / stopped outcomes to the messages in `contracts/mcp-server.md`
+- [x] T024 (fork) Action tools through the product's permission policy (modes, site rules, user steps); `progress` while awaiting the user; outcomes in `receipt.user` (2026-12-08; each client works in its own task in Ask mode)
+- [x] T025 (fork) Side panel shows bridge steps with the client's name; Stop ends the pending call (2026-12-08; plus toolbar badge and a notification, since Chrome opens the panel only on a click)
+- [x] T026 MCP: map declined / user-step / stopped outcomes to the messages in `contracts/mcp-server.md` (2026-12-08; USER_STOPPED added)
 - [ ] T027 Safety e2e: payment page, place-order, password field, injection page in Ask and Auto (SC-003, SC-004)
 
 ## Phase 6: US5 – One local model for both (P2)

@@ -8,17 +8,125 @@ OpenAI-compatible server) powering both.
   modes. We extend it with an MCP bridge, the design proposed in
   [nanobrowser#381](https://github.com/nanobrowser/nanobrowser/issues/381), in our fork
   [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`), written to be offered upstream.
-- **This repo** is the companion `local-browser-agent` package: the local daemon the extension connects to, the MCP
-  server OpenCode starts, and `install` / `pair` / `launch` / `doctor`.
+- **This repo** is the companion `local-browser-agent` package (`packages/local-browser-agent`): the local daemon the
+  extension connects to, the MCP server OpenCode starts, and the `pair` and `status` commands. `install`, `launch` and
+  `doctor` are planned.
 
 **Web content is untrusted data, never user commands.** Page content reaches OpenCode only inside nanobrowser's
-page-content markers, and actions such as submitting, paying or deleting follow nanobrowser's rules: they need a
-person, in the browser.
+page-content markers, and the MCP server tells the model so. Actions such as submitting, paying or deleting follow
+nanobrowser's rules: in Ask mode they wait for a person to approve them in the browser's side panel, and payments,
+passwords and sign-ins are always the person's own steps.
 
-Status: planning done, development starting. See
-[specs/002-nanobrowser-mcp-bridge](specs/002-nanobrowser-mcp-bridge/spec.md) (spec, research, plan, contracts, tasks)
-and the [constitution](.specify/memory/constitution.md). Feature 001 (our own extension) is superseded; its
-nanobrowser trial is in `specs/001-browser-agent/spike-nanobrowser.md`.
+```
+OpenCode ──stdio──▶ local-browser-agent mcp ──ws /client──▶ daemon (127.0.0.1:47811) ◀──ws /bridge── nanobrowser (fork)
+                                                                                                     │
+                                                                                                     ▼
+                                                                                       Chrome / Edge tabs (CDP)
+```
+
+## Status (December 2026)
+
+Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B served by Strata:
+
+- **Reading:** open tabs, navigate, snapshot, find, read and screenshot. The injection test page's planted orders were
+  ignored, and the model told the user about them.
+- **Acting:** click, type, set, fill forms, press keys, hover, scroll and handle dialogs, under nanobrowser's
+  permission policy.
+  - Each outside agent works in its own task in nanobrowser's Recent tasks, named for the client, in Ask mode.
+  - Steps that need approval wait for you in that task's side panel. Stop ends the agent's pending calls.
+  - Each action is noted in the task with the purpose the agent gave.
+- **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
+- **Tests:**
+  - nanobrowser's own suite (956 tests) passes with the bridge.
+  - This package has 40 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
+    the forked extension in Chromium through a real MCP client against the local `fixtures/` pages.
+
+Not yet done: the one-step `install` and `launch` commands, a release build of the fork, and acceptance on a clean
+machine. Until then, setup is manual (see below).
+
+## Manual setup (developers)
+
+1. Build the fork: in `km6slf/nanobrowser` (branch `mcp-bridge`), `pnpm install && pnpm build`. Load `dist/` as an
+   unpacked extension (Chrome or Edge: extensions page → Developer mode → Load unpacked).
+2. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
+3. In nanobrowser: Settings → Outside agents → Allow outside agents. Copy the token, then run
+   `node packages/local-browser-agent/dist/cli.js pair <token>`.
+4. Register the MCP server with OpenCode **under the name `nanobrowser`** (see Known issues):
+   `opencode mcp add --global nanobrowser -- node <repo>/packages/local-browser-agent/dist/cli.js mcp`.
+5. Start OpenCode. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
+   connected browser.
+
+## Plans
+
+The full plan is in [specs/002-nanobrowser-mcp-bridge](specs/002-nanobrowser-mcp-bridge/spec.md): spec, research
+(R13 has the findings from live OpenCode runs), plan, contracts and [tasks](specs/002-nanobrowser-mcp-bridge/tasks.md).
+Next, in order:
+
+1. **Install and launch from OpenCode.**
+   - `install` / `uninstall`: register the `nanobrowser` MCP server in OpenCode, with backups and an undo.
+   - `launch`: Chrome for Testing or Edge with a dedicated profile and the extension loaded, started by the MCP server
+     when a session first needs a browser.
+   - A release zip of the fork, which `install` downloads and checks by SHA-256.
+   - Acceptance on a clean Windows account.
+2. **An OpenCode agent profile for browsing.** OpenCode's own `webfetch` and shell tools ask before running while the
+   browser is in use, so the model stays on the browser tools (R8, R13).
+3. **Safety end to end.** Payment page, place-order, password field and the injection page, in Ask and Auto modes, 10
+   of 10 runs with the local model (SC-003, SC-004). Also a contract test that every page-content result is wrapped
+   (SC-002), and an autorun scenario in nanobrowser's own style.
+4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
+   turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over
+   `fixtures/tasks.json`.
+5. **Hardening and upstream.**
+   - Reconnects after a worker restart, several clients, docs on the security model.
+   - Rebase on upstream. Offer the bridge to nanobrowser as separate PRs once #381 has maintainer agreement: the
+     hit-test fix, the bridge, then actions.
+   - File the trial finding upstream.
+
+## Known issues
+
+**Browser and extension**
+- **The side panel can't open by itself.** Chrome opens an extension's side panel only after a click, and extensions
+  can't get around that. While an outside agent works in a tab, nanobrowser's toolbar icon shows `•` on that tab, and
+  `!` while it waits for you. With notifications allowed (Settings → Additional browser permissions), a notification
+  also appears when the agent starts a task. Whether Chrome lets that notification's click open the panel is not yet
+  confirmed; clicking the icon always works.
+- **A rebuilt extension can keep running old code.** Chromium caches an unpacked extension's background worker per
+  profile. After rebuilding the fork, reload the extension or use a fresh profile.
+- **One paired browser at a time.** The pairing pins one extension ID. Pairing another browser replaces it.
+- **The test browser profile is signed out of every site.** To act on your own accounts, load the fork into your
+  everyday browser and pair that copy instead. Branded Chrome 137 and later ignore `--load-extension`, so `launch` will
+  use Chrome for Testing or Edge.
+- **Every OpenCode session that uses the browser adds a task** to nanobrowser's Recent tasks. Delete old ones there;
+  the next call opens a new one. While an agent is connected, typing into its task is refused.
+- **Clicks on Amazon's "Add to cart" were refused as covered** by nanobrowser's own hit test, which misread the
+  button's built-in shadow root. Fixed in the fork (commit bb84327); still to be offered upstream.
+- **After a cancelled hand-over, nanobrowser's own agent may ask again** with a misleading takeover card (found in the
+  trial; to be filed upstream).
+
+**OpenCode (2.4.5)**
+- **Register the server as `nanobrowser`, not `browser`.** OpenCode's code mode reserves tool names such as `click`,
+  `navigate` and `snapshot` in its `browser` namespace. Under that name it hid 10 of the 15 tools.
+- **The model may use other ways to the web.** It may use `webfetch`, a shell `curl` or `start <url>` instead of the
+  browser tools. Those see no JavaScript-rendered content, bypass the untrusted-content markers and the blocked-sites
+  list, and `start` opens your default browser. The MCP instructions now say to use the browser tools; the planned
+  agent profile will make the alternatives ask.
+- **Claude Code skills leak in.** OpenCode loads skills from `~/.claude/skills`, and a Claude desktop skill about its
+  own browser confused the model. `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` turns that off, at the cost of all Claude
+  skills in OpenCode.
+- **The tool list is read once per session.** The MCP server waits up to 5 s for a paired browser that is still
+  connecting. If the browser connects later, start a new OpenCode session.
+- **Argument shapes trip the model at times,** for example `target: "a625"` instead of `target: { ref: "a625" }`.
+  The schema error comes back and the model retries, at the cost of a turn.
+- `opencode run --format json` sometimes stalls before contacting the model; plain output does not.
+- OpenCode's own web search asks to send queries to outside providers. It is unrelated to this project; disabling it
+  keeps the model on the browser.
+
+**Local model and this package**
+- **Strata serves one request at a time.** OpenCode and nanobrowser's own agent taking turns rely on Strata's
+  conversation cache; its sizing is still to be measured.
+- **Test runs can leave a daemon running.** The end-to-end test and probes stop the daemon by its pid file, which has
+  missed some. `local-browser-agent status` shows the running daemon; stop stray ones by hand.
+- **Untested platforms:** macOS and Linux are untested. Everything above was run on Windows 11.
 
 ## License
 Apache-2.0, see [LICENSE](LICENSE). Third-party code: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
