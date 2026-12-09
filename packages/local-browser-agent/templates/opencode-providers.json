@@ -1,0 +1,31 @@
+{
+  "$comment": "Examples to merge into ~/.config/opencode/opencode.json (OpenCode 2.5): LM Studio and Ollama as OpenAI-compatible providers. Use the model ids your server lists (lms ps, ollama list) and set limit.context to the context the server really runs with. Run OpenCode with --model lmstudio/<id> or ollama/<id>, or set \"model\".",
+  "providers": {
+    "lmstudio": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "LM Studio (local)",
+      "settings": { "baseURL": "http://127.0.0.1:1234/v1", "apiKey": "lm-studio" },
+      "models": {
+        "google/gemma-4-12b": {
+          "name": "Gemma 4 12B (LM Studio)",
+          "type": "chat",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] },
+          "limit": { "context": 32768, "input": 28672, "output": 4096 }
+        }
+      }
+    },
+    "ollama": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "Ollama",
+      "settings": { "baseURL": "http://127.0.0.1:11434/v1", "apiKey": "ollama" },
+      "models": {
+        "gpt-oss:120b-cloud": {
+          "name": "gpt-oss 120B (Ollama cloud)",
+          "type": "chat",
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"], "reasoning": { "supported": true } },
+          "limit": { "context": 131072, "input": 122880, "output": 8192 }
+        }
+      }
+    }
+  }
+}
