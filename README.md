@@ -78,6 +78,15 @@ machine. Until then, setup is manual (see below).
    **browser** agent. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
    connected browser.
 
+### Test browser
+
+`node scripts/test-browser.cjs <fork>/dist` opens Playwright's Chromium with the fork loaded and its bridge turned on
+with the paired token. It keeps its own profile between runs (`test-profile` in the state directory), so nanobrowser's
+model settings and conversations stay. It starts with one tab and opens nanobrowser's side panel on every tab, yours or
+the agent's; `NB_PANEL=0` turns that off. It needs Playwright's Chromium once:
+`cd packages/local-browser-agent && npx playwright install chromium`. The fork builds with pnpm 10; without it,
+`npx pnpm@10.34.7 install` and `npx pnpm@10.34.7 build` work.
+
 ## Plans
 
 The full plan is in [specs/002-nanobrowser-mcp-bridge](specs/002-nanobrowser-mcp-bridge/spec.md): spec, research
