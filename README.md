@@ -37,6 +37,8 @@ Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B serv
   - Each action is noted in the task with the purpose the agent gave.
   - When the agent opens a page on the site of the tab you're on, it works in that tab instead of a new one: the tab
     joins the agent's task and goes to that page.
+  - While you're on the task's tabs, the view follows the agent: the tab it works in comes to the front. If you switch
+    to another tab, it leaves your view alone.
 - **Terminal and side panel share the conversation** (OpenCode 2.5+):
   - Each OpenCode session gets its own task in the side panel. It shows what you typed in the terminal and the
     agent's replies, next to the agent's steps.
