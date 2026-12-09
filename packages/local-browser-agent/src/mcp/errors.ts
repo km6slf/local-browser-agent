@@ -6,11 +6,16 @@ export const MSG = {
     'No browser is connected. Run `local-browser-agent launch`, or open nanobrowser and check that it is paired.',
   NOT_PAIRED:
     'nanobrowser is not paired. In nanobrowser Settings → Outside agents, copy the token and run `local-browser-agent pair <token>`.',
-  DECLINED: 'The user declined this action. Do not try to do it another way.',
+  DECLINED:
+    'The user declined this action. Do not try to do it another way (other buttons, keyboard shortcuts, other pages).',
   USER_STEP: "This step is the user's (payment / password / access grant). Ask the user to do it in the browser.",
   STALE_SUFFIX: 'Take a new snapshot.',
   // The user pressed Stop in the side panel (code USER_STOPPED, or receipt.user "stopped").
   STOPPED: 'The user stopped this action in the browser. Do not try to do it another way unless the user asks.',
+  // An approval card went unanswered until the daemon's deadline (code APPROVAL_TIMEOUT).
+  NOT_APPROVED:
+    'The user did not approve this action in the browser, so it was not done. Do not retry it or do it another way ' +
+    '(other buttons, keyboard shortcuts, other pages). Tell the user it is waiting for their approval in the side panel.',
   timeout: (s: number) => `The browser did not answer within ${s} s.`,
 } as const;
 
@@ -56,6 +61,7 @@ export function mapResult(r: ClientResult): McpToolResult {
   if (code === 'USER_DECLINED' || code === 'DECLINED') return errorResult(MSG.DECLINED);
   if (code === 'USER_STEP') return errorResult(MSG.USER_STEP);
   if (code === 'USER_STOPPED') return errorResult(MSG.STOPPED);
+  if (code === 'APPROVAL_TIMEOUT') return errorResult(MSG.NOT_APPROVED);
   if (code === 'TIMEOUT') {
     if (message.startsWith('The browser did not answer within')) return errorResult(message);
     return errorResult(MSG.timeout(30));

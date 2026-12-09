@@ -486,10 +486,15 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         type: 'result',
         id: pc.clientId,
         ok: false,
-        error: {
-          code: 'TIMEOUT',
-          message: `The browser did not answer within ${Math.round(pc.deadlineMs / 1000)} s.`,
-        },
+        error: pc.awaitingUser
+          ? {
+              code: 'APPROVAL_TIMEOUT',
+              message: `The user did not approve this action within ${Math.round(pc.deadlineMs / 60000)} min.`,
+            }
+          : {
+              code: 'TIMEOUT',
+              message: `The browser did not answer within ${Math.round(pc.deadlineMs / 1000)} s.`,
+            },
       });
     }, remaining);
   }

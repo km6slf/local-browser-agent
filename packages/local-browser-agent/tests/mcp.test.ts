@@ -180,6 +180,7 @@ describe('mapResult', () => {
     expect((err('REF_NOT_FOUND', 'No ref e9.').content[0] as any).text).toBe('No ref e9. Take a new snapshot.');
     expect((err('TIMEOUT', '').content[0] as any).text).toBe('The browser did not answer within 30 s.');
     expect(err('USER_STOPPED').content[0]).toEqual({ type: 'text', text: MSG.STOPPED });
+    expect(err('APPROVAL_TIMEOUT', 'x').content[0]).toEqual({ type: 'text', text: MSG.NOT_APPROVED });
     expect(err('X').isError).toBe(true);
     const ok = mapResult({ type: 'result', id: '1', ok: true, content: [{ type: 'bogus' }, { type: 'text', text: 't' }], receipt: { user: 'did_it' } });
     expect(ok).toEqual({ content: [{ type: 'text', text: 't' }] });

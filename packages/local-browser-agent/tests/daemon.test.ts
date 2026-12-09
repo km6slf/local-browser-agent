@@ -303,6 +303,23 @@ describe('relay', () => {
     ext.close();
   });
 
+  it('reports an unanswered approval as not approved, not as a slow browser', async () => {
+    ctx = await setup({ defaultDeadlineMs: 100, maxAwaitingUserMs: 300 });
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'click', args: { target: { ref: 'a1' } } });
+    const call = await ext.next('call');
+    ext.send({ type: 'progress', id: call.id, state: 'awaiting_user', card: 'approve' });
+    const r = await c.next('result');
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe('APPROVAL_TIMEOUT');
+    expect(await ext.next('cancel')).toEqual({ type: 'cancel', id: call.id });
+    c.close();
+    ext.close();
+  });
+
   it('masks typed text in the log', async () => {
     ctx = await setup();
     const ext = await connectedExtension(ctx);
