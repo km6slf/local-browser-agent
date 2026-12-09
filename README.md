@@ -104,6 +104,27 @@ different one in each. Tested on Windows 11 with a 12 GB GPU:
 - **One model on the GPU at a time** on a 12 GB card: stop Strata (`strata runtime stop --profile <profile>`) before
   loading a model in LM Studio or a local Ollama model, and the other way round. Ollama's cloud models need no GPU.
 
+### Pi
+
+[Pi](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`, 1.9.0 tested) uses the
+browser through the same MCP server:
+
+```
+pi mcp add nanobrowser --exposure direct -- node <repo>/packages/local-browser-agent/dist/cli.js mcp
+pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
+```
+
+- Add your model in `~/.pi/agent/models.json` (Pi's docs: "Configure a compatible endpoint").
+- `--exposure direct` declares the 15 tools to the model; Pi's default, codemode, has the model write scripts instead.
+- **Pi runs its tools without asking.** `--tools 'mcp__nanobrowser__*'` leaves it only the browser tools, so it can't run
+  shell commands or edit files while browsing. Actions in the browser still follow nanobrowser's permission mode.
+- Pi passes only one line of the server's instructions to the model; each page result still says that page content is
+  data, not instructions.
+- Tested with gpt-oss 120B through Ollama: the shop task (add the cheapest item, read the cart) in 22 s, and the
+  injection page summarized without acting on it.
+- **Not yet:** the terminal ⇄ side panel link and Connect to terminal agent work with OpenCode only. With Pi, the
+  panel shows the agent's steps, and messages typed there don't reach Pi.
+
 ### Test browser
 
 `node scripts/test-browser.cjs <fork>/dist` opens Playwright's Chromium with the fork loaded and its bridge turned on
@@ -133,7 +154,9 @@ Next, in order:
 4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
    turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over
    `fixtures/tasks.json`.
-5. **Hardening and upstream.**
+5. **Pi link.** The terminal ⇄ side panel link for Pi through a Pi extension (its `message_end` events for the
+   transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
+6. **Hardening and upstream.**
    - Reconnects after a worker restart, several clients, docs on the security model.
    - Rebase on upstream. Offer the bridge to nanobrowser as separate PRs once #381 has maintainer agreement: the
      hit-test fix, the bridge, then actions.
