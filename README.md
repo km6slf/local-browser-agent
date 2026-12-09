@@ -41,6 +41,9 @@ Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B serv
     to another tab, it leaves your view alone.
   - The panel shows the same conversation on every tab of the window. A tab only joins the task if you send a message
     from its panel; New chat starts a blank one.
+  - **Connect to terminal agent** (the terminal icon in the panel's header) hands a nanobrowser chat to the agent: the
+    session that used the browser last continues in it, or the next one does. The agent gets the chat's earlier
+    messages once, marked so that only your lines count as your words.
 - **Terminal and side panel share the conversation** (OpenCode 2.5+):
   - Each OpenCode session gets its own task in the side panel. It shows what you typed in the terminal and the
     agent's replies, next to the agent's steps.
