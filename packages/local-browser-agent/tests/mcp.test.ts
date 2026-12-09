@@ -262,3 +262,41 @@ describe('leanSchema', () => {
     });
   });
 });
+
+describe('opening the browser on a tool call', () => {
+  async function callWith(daemon: Parameters<typeof createMcpServer>[0], startBrowser: () => Promise<string | null>) {
+    const server = createMcpServer(daemon, { waitForBrowserMs: 0, startBrowser });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st);
+    const client = new Client({ name: 'opencode', version: '1.0.0' });
+    await client.connect(ct);
+    cleanups.push(() => client.close());
+    return client;
+  }
+  const none = { type: 'result', id: '1', ok: false, error: { code: 'NOT_CONNECTED', message: 'No browser is connected.' } } as const;
+  const ok = { type: 'result', id: '2', ok: true, result: { content: [{ type: 'text', text: 'done' }] } } as const;
+
+  it('starts the browser once and repeats the call when it connects', async () => {
+    const answers: unknown[] = [none, ok];
+    let starts = 0;
+    const daemon = { tools: async () => null, call: async () => answers.shift() as never };
+    const client = await callWith(daemon, async () => (starts++, null));
+    const r = await client.callTool({ name: 'tabs', arguments: { action: 'list' } });
+    expect(starts).toBe(1);
+    expect(r.isError).toBeFalsy();
+  });
+
+  it('says why when the browser could not be opened, and does not start it for a browser lost during a call', async () => {
+    const daemon = { tools: async () => null, call: async () => none as never };
+    const client = await callWith(daemon, async () => 'nanobrowser did not connect within 30 s.');
+    const r = await client.callTool({ name: 'tabs', arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r.content)).toContain(`${MSG.NO_BROWSER} nanobrowser did not connect within 30 s.`);
+
+    let starts = 0;
+    const lost = { ...none, error: { code: 'NOT_CONNECTED', message: 'The browser disconnected during the call.' } };
+    const client2 = await callWith({ tools: async () => null, call: async () => lost as never }, async () => (starts++, null));
+    await client2.callTool({ name: 'click', arguments: {} });
+    expect(starts).toBe(0);
+  });
+});

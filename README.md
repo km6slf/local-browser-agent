@@ -64,22 +64,28 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
 Not yet done: the one-step `install` and `launch` commands, a release build of the fork, and acceptance on a clean
 machine. Until then, setup is manual (see below).
 
-## Manual setup (developers)
+## Setup
 
-1. Build the fork: in `km6slf/nanobrowser` (branch `mcp-bridge`), `pnpm install && pnpm build`. Load `dist/` as an
-   unpacked extension (Chrome or Edge: extensions page → Developer mode → Load unpacked).
-2. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
-3. In nanobrowser: Settings → Outside agents → Allow outside agents. Copy the token, then run
-   `node packages/local-browser-agent/dist/cli.js pair <token>`.
-4. Register the MCP server with OpenCode **under the name `nanobrowser`** (see Known issues):
-   `opencode mcp add --global nanobrowser -- node <repo>/packages/local-browser-agent/dist/cli.js mcp`.
-5. In `~/.config/opencode/opencode.json` (OpenCode 2.5):
-   - set `"codemode": false` on the `nanobrowser` server, so the model calls the tools directly;
-   - add your model's provider (see [Models](#models)) and set its `limit.context` to the context the server really
-     runs (Strata: 131072);
-   - add the `browser` agent from
-     [templates/opencode-browser-agent.json](packages/local-browser-agent/templates/opencode-browser-agent.json).
-6. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
+1. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
+2. Build the fork (`km6slf/nanobrowser`, branch `mcp-bridge`) and register everything with OpenCode in one step:
+
+   ```
+   node packages/local-browser-agent/dist/cli.js install --from-source <path to the fork>
+   ```
+
+   or, with the fork already built, `install --extension <fork>/dist`. `install` adds the `nanobrowser` MCP server
+   (by this copy's path, outside Code Mode) and the `browser` agent to OpenCode's global config, backing the file up
+   first; running it again changes nothing, and `uninstall` removes what it added. A release zip that `install`
+   downloads is planned.
+3. Add your model's provider to `~/.config/opencode/opencode.json` (see [Models](#models)) and set its
+   `limit.context` to the context the server really runs (Strata: 131072).
+4. **The browser opens by itself:** the first time an OpenCode session calls a browser tool and no browser is
+   connected, the MCP server runs `launch` (Brave or Edge, below) and waits up to 30 s for nanobrowser to connect.
+   Its output goes to `launch.log` in the state directory; `LBA_AUTOLAUNCH=0` turns this off.
+   - To use your everyday browser instead: load `<fork>/dist` there (extensions page → Developer mode → Load
+     unpacked), turn on Settings → Outside agents in nanobrowser, copy the token and run
+     `node packages/local-browser-agent/dist/cli.js pair <token>`.
+5. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
    **browser** agent. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
    connected browser; `node packages/local-browser-agent/dist/cli.js doctor` checks the whole setup and prints the
    fix for each problem.
@@ -173,9 +179,8 @@ The full plan is in [specs/002-nanobrowser-mcp-bridge](specs/002-nanobrowser-mcp
 Next, in order:
 
 1. **Install and launch from OpenCode.**
-   - `install` / `uninstall`: register the `nanobrowser` MCP server in OpenCode, with backups and an undo.
-   - `launch`: Brave (recommended) or Edge with a dedicated profile and the extension loaded, started by the MCP server
-     when a session first needs a browser.
+   - Done: `install` / `uninstall` (backups, an undo, idempotent), `launch` (Brave recommended, or Edge), started by
+     the MCP server when a session first needs a browser, and `doctor`.
    - A release zip of the fork, which `install` downloads and checks by SHA-256.
    - Acceptance on a clean Windows account.
 2. **An OpenCode agent profile for browsing.** OpenCode's own `webfetch` and shell tools ask before running while the

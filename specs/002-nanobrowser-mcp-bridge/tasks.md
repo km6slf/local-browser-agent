@@ -35,9 +35,14 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
     over a pipe; Edge's implicit sign-in and sync off, unpacked extensions kept on, the developer-mode prompt snoozed
   - [x] Brave, the recommended browser and the default when installed (2026-12-09): panel agent, OpenCode shop task and
     the injection page pass with Qwen4 on Strata; restored tabs closed at start. Google Chrome refuses (137+)
-  - [ ] Chrome for Testing download as a fallback; the MCP server launching the browser on the first call
+  - [x] The MCP server runs `launch` when a tool is called with no browser connected (not on listing tools), waits
+    30 s, at most one launch a minute, `launch.log`, `LBA_AUTOLAUNCH=0` (2026-12-09)
+  - [ ] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge)
 - [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
-- [ ] T020 `install` / `uninstall`: `opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
+- [x] T020 `install` / `uninstall`: backups, install record, idempotent, prints the next steps and undo (2026-12-09).
+  Writes the config itself rather than `opencode mcp add`, to register the server by this copy's path (the package is
+  not on npm, so `npx local-browser-agent` would fetch whatever has that name) with `codemode: false`, and to add the
+  `browser` agent; `--extension <dir>` or `--from-source <fork>`. The release download comes with T019
 - [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
 - [x] T022 `status` command (2026-12-08)
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)

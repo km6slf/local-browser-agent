@@ -31,6 +31,17 @@ export interface McpServerOptions {
   waitForBrowserMs?: number;
   /** Links each calling session to its conversation in the side panel. */
   link?: LinkApi;
+  /**
+   * Opens the browser when a tool is called and none is connected (`launch`), and waits for it to connect. Not on
+   * listing tools: every session lists them, and most never browse. Resolves to null once the browser is connected,
+   * else to why not, which is added to the error.
+   */
+  startBrowser?: () => Promise<string | null>;
+}
+
+/** The daemon's answers that mean no browser is there at all (not one lost during a call). */
+function noBrowser(r: ClientResult): boolean {
+  return !r.ok && (r.error?.code === 'NOT_PAIRED' || (r.error?.code === 'NOT_CONNECTED' && !/during the call/.test(r.error.message ?? '')));
 }
 
 const POLL_MS = 250;
@@ -62,7 +73,12 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
     const client = server.getClientVersion()?.name;
     const thread = threadOf(req.params._meta);
     try {
-      const r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
+      let r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
+      if (noBrowser(r) && options.startBrowser) {
+        const failed = await options.startBrowser();
+        if (failed) return errorResult(`${MSG.NO_BROWSER} ${failed}`);
+        r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
+      }
       // The thread's conversation is open in the side panel now: its messages can follow.
       if (thread && options.link) void options.link.watch(thread);
       return mapResult(r);

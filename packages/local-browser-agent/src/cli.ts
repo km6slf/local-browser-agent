@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { openSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { DEFAULT_HOST, DEFAULT_PORT, statePaths } from './paths.js';
@@ -22,7 +25,20 @@ import {
 } from './doctor/checks.js';
 import { VERSION } from './version.js';
 import { randomBytes } from 'node:crypto';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import {
+  applyInstall,
+  applyUninstall,
+  backup,
+  readRecord,
+  recordPath,
+  serverEntry,
+  templateAgent,
+  writeConfig,
+  type InstallRecord,
+} from './install/opencode.js';
+import { parseJsonc } from './doctor/checks.js';
+import { writeFileSync } from 'node:fs';
 import { defaultBrowser, extensionIdForPath, launchBrowser } from './launch/browser.js';
 import { nanobrowserModel } from './launch/model.js';
 
@@ -39,7 +55,10 @@ Commands:
   launch [--browser brave|edge|chrome|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
                                         Open a browser with nanobrowser, paired, with its side panel and OpenCode's
                                         model; runs until the browser closes
-  install | uninstall                   Not implemented yet
+  install [--extension <dir> | --from-source <repo>] [--no-agent] [--config <path>]
+                                        Register the nanobrowser MCP server and the "browser" agent in OpenCode
+                                        (backup first; running it again changes nothing) and remember the extension
+  uninstall [--config <path>]           Undo install: remove the server and the agent it added (backup first)
 
 State directory: ${statePaths().dir} (override with LBA_STATE_DIR)
 `;
@@ -73,6 +92,49 @@ async function cmdDaemon(argv: string[]): Promise<number> {
   return new Promise<number>(() => {}); // runs until signalled
 }
 
+/**
+ * For `mcp`: opens the browser with `launch` when a tool is called and none is connected, then waits for nanobrowser
+ * to connect (30 s). One launch at a time, at most one a minute. LBA_AUTOLAUNCH=0 turns it off.
+ */
+function browserStarter(
+  daemon: DaemonClient,
+  paths: ReturnType<typeof statePaths>,
+  port: number,
+  logger: { log(level: 'info' | 'warn', msg: string, data?: Record<string, unknown>): void },
+): (() => Promise<string | null>) | undefined {
+  if (process.env.LBA_AUTOLAUNCH === '0') return undefined;
+  let running: Promise<string | null> | null = null;
+  let lastStart = 0;
+  const connected = async () => {
+    const r = await daemon.tools();
+    return !!(r?.connected && r.tools.length > 0);
+  };
+  return () =>
+    (running ??= (async () => {
+      try {
+        const extensionDir = readRecord(paths)?.extensionDir ?? join(paths.dir, 'extension');
+        if (!existsSync(join(extensionDir, 'manifest.json'))) {
+          return 'No nanobrowser build is installed for `launch` (run `local-browser-agent install --extension <dir>`).';
+        }
+        const log = join(paths.dir, 'launch.log');
+        if (Date.now() - lastStart > 60_000) {
+          lastStart = Date.now();
+          logger.log('info', 'no browser connected: starting launch', { extensionDir });
+          const fd = openSync(log, 'a');
+          // Runs on its own: it holds the browser's DevTools pipe until the browser closes.
+          spawn(process.execPath, [CLI_PATH, 'launch', '--port', String(port)], { detached: true, stdio: ['ignore', fd, fd], windowsHide: true }).unref();
+        }
+        for (const until = Date.now() + 30_000; Date.now() < until; ) {
+          if (await connected()) return null;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        return `Opening the browser was tried, but nanobrowser did not connect within 30 s; see ${log}.`;
+      } finally {
+        running = null;
+      }
+    })());
+}
+
 async function cmdMcp(argv: string[]): Promise<number> {
   const { values } = parseArgs({ args: argv, options: { port: { type: 'string' }, host: { type: 'string' } } });
   const logger = stderrLogger();
@@ -92,7 +154,10 @@ async function cmdMcp(argv: string[]): Promise<number> {
       link ? link.prompt(thread, text) : Promise.resolve({ ok: false, message: 'Not linked to a terminal.' }),
   });
   link = new OpenCodeLink({ logger, send: (thread, entries) => daemon.transcript(thread, entries) });
-  server = createMcpServer(daemon, { link });
+  server = createMcpServer(daemon, {
+    link,
+    startBrowser: browserStarter(daemon, statePaths(), parsePort(values.port), logger),
+  });
   const transport = new StdioServerTransport();
   transport.onclose = () => {
     link?.close();
@@ -198,7 +263,7 @@ async function cmdLaunch(argv: string[]): Promise<number> {
     },
   });
   const paths = statePaths();
-  const extensionDir = values.extension ?? join(paths.dir, 'extension');
+  const extensionDir = values.extension ?? readRecord(paths)?.extensionDir ?? join(paths.dir, 'extension');
   // A profile for each browser: one browser's profile is not for another to open.
   const browserName = values.browser ?? defaultBrowser();
   const profileDir =
@@ -247,6 +312,132 @@ async function cmdLaunch(argv: string[]): Promise<number> {
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
   await launched.exited;
+  return 0;
+}
+
+const CLI_PATH = fileURLToPath(import.meta.url);
+const TEMPLATE = join(dirname(CLI_PATH), '..', 'templates', 'opencode-browser-agent.json');
+
+/** OpenCode's config as an object, or why it can't be read. A missing file is an empty config. */
+function loadConfig(path: string): { config: Record<string, unknown>; comments: boolean } | { error: string } {
+  if (!existsSync(path)) return { config: {}, comments: false };
+  const text = readFileSync(path, 'utf8');
+  try {
+    const config = parseJsonc(text) as Record<string, unknown>;
+    let comments = false;
+    try {
+      JSON.parse(text);
+    } catch {
+      comments = true;
+    }
+    return { config, comments };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** The extension build: a folder given, one built from the fork's source, or the one an earlier install recorded. */
+function extensionFor(values: { extension?: string; 'from-source'?: string }, previous?: string): string | Error | undefined {
+  if (values['from-source']) {
+    const repo = resolve(values['from-source']);
+    if (!existsSync(join(repo, 'package.json'))) return new Error(`${repo} is not the nanobrowser fork's folder.`);
+    err(`Building nanobrowser in ${repo} (pnpm install, pnpm build; a few minutes the first time)…`);
+    for (const step of [['install'], ['build']]) {
+      const r = spawnSync('npx', ['-y', 'pnpm@10.34.7', ...step], { cwd: repo, stdio: 'inherit', shell: process.platform === 'win32' });
+      if (r.status !== 0) return new Error(`pnpm ${step[0]} failed in ${repo}.`);
+    }
+    return join(repo, 'dist');
+  }
+  if (values.extension) return resolve(values.extension);
+  return previous;
+}
+
+function cmdInstall(argv: string[]): number {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      extension: { type: 'string' },
+      'from-source': { type: 'string' },
+      config: { type: 'string' },
+      'no-agent': { type: 'boolean' },
+    },
+  });
+  const paths = statePaths();
+  const previous = readRecord(paths);
+  const configPath = values.config ?? previous?.configPath ?? opencodeConfigPath();
+  const extensionDir = extensionFor(values, previous?.extensionDir);
+  if (extensionDir instanceof Error) {
+    err(extensionDir.message);
+    return 1;
+  }
+  if (extensionDir && !existsSync(join(extensionDir, 'manifest.json'))) {
+    err(`No nanobrowser build at ${extensionDir} (no manifest.json). Build the fork, or use --from-source <repo>.`);
+    return 1;
+  }
+  const loaded = loadConfig(configPath);
+  if ('error' in loaded) {
+    err(`Can't read ${configPath}: ${loaded.error}. Nothing was changed.`);
+    return 1;
+  }
+  const agent = values['no-agent'] ? null : templateAgent(TEMPLATE);
+  const result = applyInstall(loaded.config, serverEntry(CLI_PATH), agent);
+  const backups = [...(previous?.backups ?? [])];
+  if (result.changes.length) {
+    const copy = backup(configPath);
+    if (copy) backups.push(copy);
+    writeConfig(configPath, result.config);
+  }
+  const record: InstallRecord = {
+    configPath,
+    addedAgent: (previous?.addedAgent ?? false) || result.addedAgent,
+    ...(extensionDir ? { extensionDir } : {}),
+    backups,
+    installedAt: previous?.installedAt ?? new Date().toISOString(),
+  };
+  writeFileSync(recordPath(paths), JSON.stringify(record, null, 2) + '\n');
+
+  out(result.changes.length ? `OpenCode (${configPath}): ${result.changes.join('; ')}.` : `OpenCode (${configPath}): already set up.`);
+  if (result.changes.length && backups.length) out(`Backup: ${backups[backups.length - 1]}`);
+  if (result.changes.length && loaded.comments) out('Note: the comments in that file were not kept (the backup has them).');
+  if (result.changes.length) out('Restart OpenCode (and its background service) so it loads the server.');
+  out(
+    extensionDir
+      ? `nanobrowser: ${extensionDir}`
+      : 'nanobrowser: no build yet. Give one with --extension <fork>/dist, or --from-source <fork folder>.',
+  );
+  out('');
+  out('Next:');
+  out('  local-browser-agent launch      opens Brave (or Edge) with nanobrowser, paired, with your OpenCode model');
+  out('  In OpenCode, pick the "browser" agent and ask for something on the web.');
+  out('  Or use your everyday browser: load the build there (Developer mode → Load unpacked), turn on Settings →');
+  out('  Outside agents in nanobrowser, and run `local-browser-agent pair <token>`.');
+  out('  local-browser-agent doctor      checks the whole setup');
+  out('Undo: local-browser-agent uninstall');
+  return 0;
+}
+
+function cmdUninstall(argv: string[]): number {
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' } } });
+  const paths = statePaths();
+  const record = readRecord(paths);
+  const configPath = values.config ?? record?.configPath ?? opencodeConfigPath();
+  const loaded = loadConfig(configPath);
+  if ('error' in loaded) {
+    err(`Can't read ${configPath}: ${loaded.error}. Nothing was changed.`);
+    return 1;
+  }
+  // The agent goes only if install added it: one the user made stays.
+  const result = applyUninstall(loaded.config, record?.addedAgent ?? false);
+  if (result.changes.length) {
+    const copy = backup(configPath);
+    writeConfig(configPath, result.config);
+    out(`OpenCode (${configPath}): ${result.changes.join('; ')}.${copy ? ` Backup: ${copy}` : ''}`);
+    out('Restart OpenCode (and its background service) so it drops the server.');
+  } else {
+    out(`OpenCode (${configPath}): nothing of local-browser-agent's to remove.`);
+  }
+  rmSync(recordPath(paths), { force: true });
+  out(`Kept: ${paths.dir} (pairing, browser profiles, logs). Delete that folder to remove them too.`);
   return 0;
 }
 
@@ -341,9 +532,9 @@ export async function main(argv: string[]): Promise<number> {
     case 'launch':
       return cmdLaunch(rest);
     case 'install':
+      return cmdInstall(rest);
     case 'uninstall':
-      err(`local-browser-agent ${cmd}: not implemented yet.`);
-      return 3;
+      return cmdUninstall(rest);
     case '--version':
     case '-v':
       out(VERSION);
