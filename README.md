@@ -53,7 +53,13 @@ machine. Until then, setup is manual (see below).
    `node packages/local-browser-agent/dist/cli.js pair <token>`.
 4. Register the MCP server with OpenCode **under the name `nanobrowser`** (see Known issues):
    `opencode mcp add --global nanobrowser -- node <repo>/packages/local-browser-agent/dist/cli.js mcp`.
-5. Start OpenCode. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
+5. In `~/.config/opencode/opencode.json` (OpenCode 2.5):
+   - set `"codemode": false` on the `nanobrowser` server, so the model calls the tools directly;
+   - set your local model's `limit.context` to the context the server really runs (Strata: 131072);
+   - add the `browser` agent from
+     [templates/opencode-browser-agent.json](packages/local-browser-agent/templates/opencode-browser-agent.json).
+6. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
+   **browser** agent. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
    connected browser.
 
 ## Plans
@@ -100,16 +106,33 @@ Next, in order:
   the next call opens a new one. While an agent is connected, typing into its task is refused.
 - **Clicks on Amazon's "Add to cart" were refused as covered** by nanobrowser's own hit test, which misread the
   button's built-in shadow root. Fixed in the fork (commit bb84327); still to be offered upstream.
+- **Keyboard shortcuts could get around an approval.** nanobrowser judges only Enter and Space as keys that act. In
+  a live run, an Add to cart click waited for approval, nobody answered, and the model pressed Amazon's Alt+Shift+K
+  access key, which added the item. The bridge now refuses shortcut chords from outside agents, an unanswered approval
+  is reported as "not approved, do not do it another way", and the browser agent's prompt says the same. Plain keys
+  can still trigger a site's own single-key shortcuts; handling access keys in nanobrowser itself is to be raised
+  upstream.
+- **Approvals wait up to 15 minutes.** If nobody approves, the action is not done and the model is told so.
 - **After a cancelled hand-over, nanobrowser's own agent may ask again** with a misleading takeover card (found in the
   trial; to be filed upstream).
 
-**OpenCode (2.4.5)**
+**OpenCode (2.4.5 and 2.5.0)**
+- **Declare the model's real context.** With the Strata model declared at 32K (Strata runs 128K), OpenCode compacted
+  the conversation on almost every page read and the model re-read pages in a loop: one 9-minute run ended in
+  "Compaction summary reached the output token limit". With the real limit, the same task took 53 s.
+- **Turn Code Mode off for nanobrowser** (`"codemode": false`, OpenCode 2.5). In Code Mode the model writes JavaScript
+  to call the tools; Qwen often left out `return` and saw `null` instead of the page.
+- **Use the browser agent.** Its short prompt stops re-reading, extra tabs and screenshots, and it makes `webfetch`,
+  web search, shell and file tools ask while browsing. Typical tasks now take 50–75 s with the local model.
+- **Background service.** OpenCode 2.5 runs sessions in a service started by the first OpenCode window: config changes
+  need every OpenCode window closed, and environment variables given to later commands don't reach it
+  (`opencode run --standalone` uses a private server).
 - **Register the server as `nanobrowser`, not `browser`.** OpenCode's code mode reserves tool names such as `click`,
   `navigate` and `snapshot` in its `browser` namespace. Under that name it hid 10 of the 15 tools.
 - **The model may use other ways to the web.** It may use `webfetch`, a shell `curl` or `start <url>` instead of the
   browser tools. Those see no JavaScript-rendered content, bypass the untrusted-content markers and the blocked-sites
   list, and `start` opens your default browser. The MCP instructions now say to use the browser tools; the planned
-  agent profile will make the alternatives ask.
+  browser agent makes the alternatives ask.
 - **Claude Code skills leak in.** OpenCode loads skills from `~/.claude/skills`, and a Claude desktop skill about its
   own browser confused the model. `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` turns that off, at the cost of all Claude
   skills in OpenCode.
