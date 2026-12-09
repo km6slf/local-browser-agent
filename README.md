@@ -35,7 +35,8 @@ Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B serv
   - Each outside agent works in its own task in nanobrowser's Recent tasks, named for the client, in Ask mode.
   - Steps that need approval wait for you in that task's side panel. Stop ends the agent's pending calls.
   - Each action is noted in the task with the purpose the agent gave.
-  - When the agent opens a page that the tab you're on already shows, it works in that tab instead of a new one.
+  - When the agent opens a page on the site of the tab you're on, it works in that tab instead of a new one: the tab
+    joins the agent's task and goes to that page.
 - **Terminal and side panel share the conversation** (OpenCode 2.5+):
   - Each OpenCode session gets its own task in the side panel. It shows what you typed in the terminal and the
     agent's replies, next to the agent's steps.
