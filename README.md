@@ -174,7 +174,7 @@ Next, in order:
 
 1. **Install and launch from OpenCode.**
    - `install` / `uninstall`: register the `nanobrowser` MCP server in OpenCode, with backups and an undo.
-   - `launch`: Chrome for Testing or Edge with a dedicated profile and the extension loaded, started by the MCP server
+   - `launch`: Brave (recommended) or Edge with a dedicated profile and the extension loaded, started by the MCP server
      when a session first needs a browser.
    - A release zip of the fork, which `install` downloads and checks by SHA-256.
    - Acceptance on a clean Windows account.
@@ -213,8 +213,8 @@ Next, in order:
   profile. After rebuilding the fork, reload the extension or use a fresh profile.
 - **One paired browser at a time.** The pairing pins one extension ID. Pairing another browser replaces it.
 - **The test browser profile is signed out of every site.** To act on your own accounts, load the fork into your
-  everyday browser and pair that copy instead. Branded Chrome 137 and later ignore `--load-extension`, so `launch` will
-  use Chrome for Testing or Edge.
+  everyday browser and pair that copy instead, or sign in to sites in the browser `launch` opens. Google Chrome 137 and
+  later ignore `--load-extension`, so `launch` uses Brave or Edge.
 - **Every OpenCode session that uses the browser adds a task** to nanobrowser's Recent tasks, unless you connect it to
   a chat of yours (Connect to terminal agent). Delete old ones there; the next call opens a new one.
 - **Clicks on Amazon's "Add to cart" were refused as covered** by nanobrowser's own hit test, which misread the
