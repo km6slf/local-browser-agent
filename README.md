@@ -129,13 +129,17 @@ pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
 - **Not yet:** the terminal ⇄ side panel link and Connect to terminal agent work with OpenCode only. With Pi, the
   panel shows the agent's steps, and messages typed there don't reach Pi.
 
-### Launch (Edge)
+### Launch: Brave recommended
 
 ```
 node packages/local-browser-agent/dist/cli.js launch --extension <fork>/dist
 ```
 
-opens Microsoft Edge with a profile of its own (`browser-profile` in the state directory) and the fork loaded:
+opens a browser with a profile of its own (`profile-brave`, `profile-edge` … in the state directory) and the fork
+loaded. **Brave is recommended** and is used when installed (`winget install Brave.Brave`); Microsoft Edge otherwise,
+or pick one with `--browser brave|edge|<path>`. Google Chrome can't be used: it ignores `--load-extension` since
+version 137. Tested in Brave 1.100 with Qwen4 on Strata: nanobrowser's own agent from the side panel, OpenCode's shop
+task over MCP, and the planted-instruction page (named, not followed).
 
 - **Paired by itself.** With no pairing yet, `launch` makes a token, saves it and gives it to the extension. If the
   daemon is paired with another nanobrowser build, it stops and says so. The extension's ID follows from its folder,
@@ -143,13 +147,15 @@ opens Microsoft Edge with a profile of its own (`browser-profile` in the state d
 - **OpenCode's model** becomes nanobrowser's default model when it has none, so the terminal and the side panel use
   the same one. A model chosen in nanobrowser's Settings is kept. `--no-model` skips this.
 - **One tab, with the side panel open,** and the panel opens on every new tab while `launch` runs (it ends when the
-  browser closes). `--no-panel` turns that off.
-- **No account.** Edge would sign the new profile in to the Windows user's Microsoft account and sync passwords and
+  browser closes). `--no-panel` turns that off. Brave reopens the last session's tabs; in this profile, which is the
+  agent's, `launch` closes them at start.
+- **Edge: no account.** Edge would sign the new profile in to the Windows user's Microsoft account and sync passwords and
   history into it; `launch` turns implicit sign-in and sync off.
-- **nanobrowser stays on.** Edge turns unpacked extensions off from a profile's second start unless developer mode is
+- **Edge: nanobrowser stays on.** Edge turns unpacked extensions off from a profile's second start unless developer mode is
   on, and asks at every start to turn them off; `launch` turns the first off and snoozes the prompt in the profile.
 - DevTools goes over a pipe to the browser, so no debugging port is open.
-- Branded Chrome ignores `--load-extension`; `--browser <path>` takes another Chromium-based browser.
+- `LBA_CDP_PORT=<n>` opens a DevTools port for test scripts (development only: any program on the machine can then
+  drive the browser).
 
 ### Test browser
 

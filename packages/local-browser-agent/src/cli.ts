@@ -23,7 +23,7 @@ import {
 import { VERSION } from './version.js';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { extensionIdForPath, launchBrowser } from './launch/browser.js';
+import { defaultBrowser, extensionIdForPath, launchBrowser } from './launch/browser.js';
 import { nanobrowserModel } from './launch/model.js';
 
 const USAGE = `local-browser-agent ${VERSION}
@@ -36,7 +36,7 @@ Commands:
   pair <token> [--extension-id <id>]    Store the pairing token copied from nanobrowser's Settings
   status [--port <n>]                   Show whether the daemon runs, pairing, and the browser connection
   doctor [--port <n>]                   Check the daemon, pairing, browser, OpenCode setup and model server
-  launch [--browser edge|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
+  launch [--browser brave|edge|chrome|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
                                         Open a browser with nanobrowser, paired, with its side panel and OpenCode's
                                         model; runs until the browser closes
   install | uninstall                   Not implemented yet
@@ -199,7 +199,10 @@ async function cmdLaunch(argv: string[]): Promise<number> {
   });
   const paths = statePaths();
   const extensionDir = values.extension ?? join(paths.dir, 'extension');
-  const profileDir = values.profile ?? join(paths.dir, 'browser-profile');
+  // A profile for each browser: one browser's profile is not for another to open.
+  const browserName = values.browser ?? defaultBrowser();
+  const profileDir =
+    values.profile ?? join(paths.dir, /^[a-z]+$/.test(browserName) ? `profile-${browserName}` : 'profile-custom');
   const port = parsePort(values.port);
   const expected = extensionIdForPath(extensionDir);
   let pairing = readPairing(paths);
@@ -230,8 +233,8 @@ async function cmdLaunch(argv: string[]): Promise<number> {
     else err("No default model with an address in OpenCode's config: choose one in nanobrowser's Settings.");
   }
   const launched = await launchBrowser({
+    browser: browserName,
     ...(model ? { model } : {}),
-    ...(values.browser ? { browser: values.browser } : {}),
     extensionDir,
     profileDir,
     token: pairing.token,

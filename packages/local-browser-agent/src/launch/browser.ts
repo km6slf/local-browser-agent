@@ -10,7 +10,7 @@ import { CdpPipe, type CdpEvent } from './cdp-pipe.js';
 import { applyModelScript, type NanobrowserModel } from './model.js';
 
 export interface LaunchOptions {
-  /** The browser program: "edge" (default on Windows), or a path to a Chromium-based browser. */
+  /** The browser: "brave", "edge" or "chrome" where installed, or a path to a Chromium-based browser. */
   browser?: string;
   extensionDir: string;
   profileDir: string;
@@ -32,17 +32,43 @@ export interface Launched {
   exited: Promise<void>;
 }
 
-const EDGE_PATHS = [
-  join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-  join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-  '/usr/bin/microsoft-edge',
-  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-];
+const LOCAL = process.env.LOCALAPPDATA ?? '';
+const PF = process.env.ProgramFiles ?? 'C:\Program Files';
+const PF86 = process.env['ProgramFiles(x86)'] ?? 'C:\Program Files (x86)';
 
-/** The browser to start: a path as given, or Edge where it is installed. */
-export function findBrowser(choice = 'edge'): string | null {
-  if (choice !== 'edge') return existsSync(choice) ? choice : null;
-  return EDGE_PATHS.find((path) => existsSync(path)) ?? null;
+/** Where each browser is installed, per platform. */
+export const BROWSERS: Record<string, string[]> = {
+  brave: [
+    join(LOCAL, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    join(PF, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    join(PF86, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    '/usr/bin/brave-browser',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  ],
+  edge: [
+    join(PF86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    join(PF, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+    '/usr/bin/microsoft-edge',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  ],
+  chrome: [
+    join(PF, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    join(LOCAL, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    '/usr/bin/google-chrome',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  ],
+};
+
+/** The recommended browser that is installed: Brave, else Edge. Google Chrome can't load the extension. */
+export function defaultBrowser(): 'brave' | 'edge' {
+  return findBrowser('brave') ? 'brave' : 'edge';
+}
+
+/** The browser to start: a name from BROWSERS where it is installed, or a path as given. */
+export function findBrowser(choice: string = defaultBrowser()): string | null {
+  const known = BROWSERS[choice];
+  if (known) return known.find((path) => path && existsSync(path)) ?? null;
+  return existsSync(choice) ? choice : null;
 }
 
 /**
@@ -63,11 +89,12 @@ export function chromiumTime(date: Date): string {
 }
 
 /**
- * Edge asks at every start to turn off extensions in developer mode, and one click on its default button turns
- * nanobrowser off. No switch hides it; its "Not now" writes a snooze time into the profile, which is set here far ahead
- * before the browser starts. Other preferences in the file are kept.
+ * The profile's preferences before the browser starts; the others in the file are kept.
+ * - Edge asks at every start to turn off extensions in developer mode, and one click on its default button turns
+ *   nanobrowser off. No switch hides it; its "Not now" writes a snooze time, set here far ahead.
+ * - The last exit is marked normal, so a browser closed by force does not offer to restore its tabs.
  */
-export function snoozeDevModeWarning(profileDir: string, until = new Date(Date.UTC(2100, 0, 1))): void {
+export function prepareProfile(profileDir: string, until = new Date(Date.UTC(2100, 0, 1))): void {
   const dir = join(profileDir, 'Default');
   const file = join(dir, 'Preferences');
   let prefs: Record<string, unknown> = {};
@@ -79,6 +106,9 @@ export function snoozeDevModeWarning(profileDir: string, until = new Date(Date.U
   const extensions = (prefs.extensions ??= {}) as Record<string, unknown>;
   const ui = (extensions.ui ??= {}) as Record<string, unknown>;
   ui.dev_mode_warning_snooze_end_time = chromiumTime(until);
+  const profile = (prefs.profile ??= {}) as Record<string, unknown>;
+  profile.exit_type = 'Normal';
+  profile.exited_cleanly = true;
   mkdirSync(dir, { recursive: true });
   writeFileSync(file, JSON.stringify(prefs));
 }
@@ -137,12 +167,18 @@ async function evaluate(cdp: CdpPipe, targetId: string, expression: string, user
 export async function launchBrowser(options: LaunchOptions): Promise<Launched> {
   const log = options.log ?? (() => undefined);
   const program = findBrowser(options.browser);
-  if (!program) throw new Error(`No browser found (${options.browser ?? 'edge'}). Give one with --browser <path>.`);
+  if (!program) {
+    throw new Error(`${options.browser ?? 'Brave or Edge'} is not installed. Install Brave (brave.com), or give a browser with --browser <path>.`);
+  }
   if (!existsSync(join(options.extensionDir, 'manifest.json'))) {
     throw new Error(`No extension at ${options.extensionDir} (no manifest.json). Run \`local-browser-agent install\`.`);
   }
-  snoozeDevModeWarning(options.profileDir);
-  const child = spawn(program, browserArgs(options), { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  prepareProfile(options.profileDir);
+  // For development only: a DevTools port on this machine, so test scripts can drive the side panel.
+  const devPort = process.env.LBA_CDP_PORT;
+  const args = [...browserArgs(options), ...(devPort ? [`--remote-debugging-port=${Number(devPort)}`] : [])];
+  if (devPort) log(`WARNING: DevTools port ${Number(devPort)} is open (LBA_CDP_PORT): other programs here can drive this browser`);
+  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
   const cdp = new CdpPipe(child.stdio[3] as Writable, child.stdio[4] as Readable);
   log(`started ${program}`);
@@ -150,6 +186,11 @@ export async function launchBrowser(options: LaunchOptions): Promise<Launched> {
     return await prepare(cdp, child, exited, options, log);
   } catch (error) {
     child.kill();
+    if (cdp.closed) {
+      throw new Error(
+        'The browser exited at start: a window with this profile is open or still closing. Close it, or wait a moment and launch again.',
+      );
+    }
     throw error;
   }
 }
@@ -174,10 +215,17 @@ async function prepare(
     throw new Error(
       already
         ? 'The browser handed the window to one already open with this profile. Use that window, or close it and launch again.'
-        : 'The browser did not load the extension. Branded Chrome ignores --load-extension; use Edge.',
+        : 'The browser did not load the extension. Google Chrome ignores --load-extension since version 137; use Brave or Edge.',
     );
   }
   const extensionId = new URL(worker.url).host;
+  // Brave lists the worker before its extension APIs exist: wait until they do.
+  for (let i = 0; ; i++) {
+    const ready = await evaluate(cdp, worker.targetId, `typeof chrome === 'object' && !!chrome.storage`).catch(() => false);
+    if (ready) break;
+    if (i >= 50) throw new Error('nanobrowser started, but its service worker never became ready.');
+    await sleep(200);
+  }
   await evaluate(
     cdp,
     worker.targetId,
@@ -193,14 +241,23 @@ async function prepare(
   return { child, cdp, extensionId, exited };
 }
 
-/** One tab at start: nanobrowser's welcome page (it opens on every start of an unpacked build) is closed. */
+/**
+ * One tab at start. Brave reopens the last session's tabs (its startup setting is protected, so it can't be preset),
+ * and nanobrowser opens its welcome page at every start of an unpacked build. The profile is the agent's, so a new tab
+ * page is kept and the rest closed; the tab kept is chosen first, so the window never loses its last tab.
+ */
+export function tabsToClose(pages: { targetId: string; url: string }[]): { keep: string | null; close: string[] } {
+  const blank = /^(chrome|edge|brave):\/\/(newtab|new-tab-page)\/?$|^about:blank$/;
+  const keep = pages.find((p) => blank.test(p.url)) ?? null;
+  return { keep: keep?.targetId ?? null, close: pages.filter((p) => p !== keep).map((p) => p.targetId) };
+}
+
 async function tidyTabs(cdp: CdpPipe): Promise<void> {
   await sleep(2_000);
-  const pages = (await targets(cdp)).filter((t) => t.type === 'page');
-  const welcome = pages.filter((t) => t.url.endsWith('/welcome.html'));
-  const others = pages.filter((t) => !t.url.endsWith('/welcome.html'));
-  if (!others.length && welcome.length) await cdp.send('Target.createTarget', { url: 'about:blank' });
-  for (const page of welcome) await cdp.send('Target.closeTarget', { targetId: page.targetId }).catch(() => undefined);
+  const pages = (await targets(cdp)).filter((t) => t.type === 'page' && !t.url.startsWith('devtools:'));
+  const { keep, close } = tabsToClose(pages);
+  if (!keep && close.length) await cdp.send('Target.createTarget', { url: 'about:blank' });
+  for (const targetId of close) await cdp.send('Target.closeTarget', { targetId }).catch(() => undefined);
 }
 
 /**

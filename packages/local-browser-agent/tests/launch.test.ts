@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { browserArgs, chromiumTime, extensionIdForPath, snoozeDevModeWarning } from '../src/launch/browser.js';
+import { browserArgs, chromiumTime, tabsToClose, extensionIdForPath, prepareProfile } from '../src/launch/browser.js';
 import { CdpPipe } from '../src/launch/cdp-pipe.js';
 
 describe('launch', () => {
@@ -40,18 +40,33 @@ describe('Edge developer-mode prompt', () => {
     expect(chromiumTime(new Date(Date.UTC(1970, 0, 1)))).toBe('11644473600000000');
   });
 
-  it('snoozes the prompt in a new profile and in one with preferences, keeping the others', () => {
+  it('snoozes the prompt and marks the last exit normal, in a new profile and in one with preferences, keeping the others', () => {
     const fresh = mkdtempSync(join(tmpdir(), 'lba-prefs-'));
-    snoozeDevModeWarning(fresh, new Date(Date.UTC(2100, 0, 1)));
+    prepareProfile(fresh, new Date(Date.UTC(2100, 0, 1)));
     const read = (dir: string) => JSON.parse(readFileSync(join(dir, 'Default', 'Preferences'), 'utf8'));
     expect(read(fresh).extensions.ui.dev_mode_warning_snooze_end_time).toBe(chromiumTime(new Date(Date.UTC(2100, 0, 1))));
 
     const used = mkdtempSync(join(tmpdir(), 'lba-prefs-'));
     mkdirSync(join(used, 'Default'));
     writeFileSync(join(used, 'Default', 'Preferences'), JSON.stringify({ homepage: 'x', extensions: { ui: { developer_mode: true } } }));
-    snoozeDevModeWarning(used);
+    prepareProfile(used);
     expect(read(used)).toMatchObject({ homepage: 'x', extensions: { ui: { developer_mode: true } } });
     expect(read(used).extensions.ui.dev_mode_warning_snooze_end_time).toMatch(/^\d{17}$/);
+    expect(read(used).profile).toEqual({ exit_type: 'Normal', exited_cleanly: true });
+  });
+});
+
+describe('one tab at start', () => {
+  it('keeps a new tab page and closes restored tabs and the welcome page', () => {
+    const pages = [
+      { targetId: 'a', url: 'http://127.0.0.1:5179/shop/cart/' },
+      { targetId: 'b', url: 'chrome://newtab/' },
+      { targetId: 'c', url: 'chrome-extension://x/welcome.html' },
+    ];
+    expect(tabsToClose(pages)).toEqual({ keep: 'b', close: ['a', 'c'] });
+    expect(tabsToClose([{ targetId: 'e', url: 'edge://newtab/' }])).toEqual({ keep: 'e', close: [] });
+    // Nothing to keep: a blank tab is opened before the others close.
+    expect(tabsToClose([pages[0]!])).toEqual({ keep: null, close: ['a'] });
   });
 });
 
