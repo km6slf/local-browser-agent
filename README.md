@@ -54,7 +54,7 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
     this way.
 - **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
 - **Tests:**
-  - nanobrowser's own suite (975 tests) passes with the bridge.
+  - nanobrowser's own suite (976 tests) passes with the bridge.
   - This package has 55 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages.
 
@@ -95,7 +95,8 @@ different one in each. Tested on Windows 11 with a 12 GB GPU:
   `OLLAMA_ORIGINS` to `chrome-extension://<extension id>` (the extensions page shows the id, and so does nanobrowser's
   error; separate several with commas; `chrome-extension://*` allows every extension), then quit Ollama from its tray
   icon and start it again. On Windows: `[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', 'chrome-extension://<id>', 'User')`.
-  OpenCode is not affected. The fork's run error now says this.
+  OpenCode is not affected. The fork's run error now says this. Tested: after the restart, Ollama answered the paired
+  extension and still refused others.
 - **Cloud models see what the agent sees.** With an Ollama cloud model (`…-cloud`) or any hosted provider, your prompts
   and the content of the pages the agent reads go to that provider.
 - **Load local models with the context you declare.** LM Studio: `lms load <model> --context-length 32768`. LM Studio
@@ -205,7 +206,8 @@ Next, in order:
 - **Gemma 4 12B (LM Studio)** sometimes uses a stale element reference and retries; tasks still finish. It also wrote
   its finish call as text at the end of replies; the fork now drops that.
 - **gpt-oss 120B (Ollama cloud)** once answered "which page?" without using the browser. Asking it to list the tabs
-  first, or naming the page, fixed it.
+  first, or naming the page, fixed it. In nanobrowser it sometimes answers with its finish call as JSON; the fork now
+  shows that call's summary.
 
 **Local model and this package**
 - **Strata serves one request at a time.** OpenCode and nanobrowser's own agent taking turns rely on Strata's
