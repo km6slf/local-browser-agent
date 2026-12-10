@@ -85,7 +85,7 @@ export function toMcpTools(specs: ToolSpec[]): McpTool[] {
 export function fallbackTools(): McpTool[] {
   return FALLBACK_TOOLS.map((name) => ({
     name,
-    description: `Browser tool \`${name}\` (no browser is connected yet; calling it explains how to connect one).${UNTRUSTED_SUFFIX}`,
+    description: `Browser tool \`${name}\` (controls the user's browser; it opens by itself on the first call, after which the full tool list arrives).${UNTRUSTED_SUFFIX}`,
     inputSchema: { type: 'object', additionalProperties: true },
     annotations: { readOnlyHint: false },
   }));
