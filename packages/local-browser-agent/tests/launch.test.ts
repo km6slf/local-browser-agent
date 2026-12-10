@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { browserArgs, chromiumTime, tabsToClose, extensionIdForPath, prepareProfile } from '../src/launch/browser.js';
+import { browserArgs, chromiumTime, tabsToClose, extensionIdForPath, prepareProfile, refreshWorkerCache } from '../src/launch/browser.js';
 import { CdpPipe } from '../src/launch/cdp-pipe.js';
 
 describe('launch', () => {
@@ -53,6 +53,24 @@ describe('Edge developer-mode prompt', () => {
     expect(read(used)).toMatchObject({ homepage: 'x', extensions: { ui: { developer_mode: true } } });
     expect(read(used).extensions.ui.dev_mode_warning_snooze_end_time).toMatch(/^\d{17}$/);
     expect(read(used).profile).toEqual({ exit_type: 'Normal', exited_cleanly: true });
+  });
+});
+
+describe('a rebuilt extension', () => {
+  it('clears the cached service worker only when the build changed', () => {
+    const profile = mkdtempSync(join(tmpdir(), 'lba-sw-'));
+    const ext = mkdtempSync(join(tmpdir(), 'lba-ext-'));
+    writeFileSync(join(ext, 'manifest.json'), JSON.stringify({ background: { service_worker: 'background.js' } }));
+    writeFileSync(join(ext, 'background.js'), 'one');
+    const cache = join(profile, 'Default', 'Service Worker');
+    mkdirSync(cache, { recursive: true });
+    expect(refreshWorkerCache(profile, ext)).toBe(false); // first start: nothing to compare with, cache cleared anyway
+    mkdirSync(cache, { recursive: true });
+    expect(refreshWorkerCache(profile, ext)).toBe(false);
+    expect(existsSync(cache)).toBe(true);
+    writeFileSync(join(ext, 'background.js'), 'two');
+    expect(refreshWorkerCache(profile, ext)).toBe(true);
+    expect(existsSync(cache)).toBe(false);
   });
 });
 

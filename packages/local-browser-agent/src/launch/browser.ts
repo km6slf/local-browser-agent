@@ -3,7 +3,7 @@
 // pipe for as long as the browser runs: Chrome opens a side panel only in a user's gesture, which DevTools can give.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { CdpPipe, type CdpEvent } from './cdp-pipe.js';
@@ -113,6 +113,37 @@ export function prepareProfile(profileDir: string, until = new Date(Date.UTC(210
   writeFileSync(file, JSON.stringify(prefs));
 }
 
+/**
+ * Brave and Chrome keep running an extension's cached service worker after its files change on disk, even across a
+ * restart, so a rebuilt extension went on running its old background code. When the build differs from the one this
+ * profile last started with, the profile's service-worker cache is cleared before the browser starts. The profile is
+ * the agent's own, so sites' service workers there simply register again. Returns whether it was cleared.
+ */
+export function refreshWorkerCache(profileDir: string, extensionDir: string): boolean {
+  let worker = 'background.js';
+  try {
+    const manifest = JSON.parse(readFileSync(join(extensionDir, 'manifest.json'), 'utf8')) as {
+      background?: { service_worker?: string };
+    };
+    worker = manifest.background?.service_worker ?? worker;
+  } catch {
+    /* checked by the caller */
+  }
+  let build: string;
+  try {
+    build = createHash('sha256').update(readFileSync(join(extensionDir, worker))).digest('hex');
+  } catch {
+    return false;
+  }
+  const stamp = join(profileDir, 'lba-extension-build');
+  const last = existsSync(stamp) ? readFileSync(stamp, 'utf8').trim() : null;
+  if (last === build) return false;
+  rmSync(join(profileDir, 'Default', 'Service Worker'), { recursive: true, force: true });
+  mkdirSync(profileDir, { recursive: true });
+  writeFileSync(stamp, build);
+  return last !== null;
+}
+
 export function browserArgs(options: Pick<LaunchOptions, 'extensionDir' | 'profileDir'>): string[] {
   return [
     `--user-data-dir=${options.profileDir}`,
@@ -174,6 +205,7 @@ export async function launchBrowser(options: LaunchOptions): Promise<Launched> {
     throw new Error(`No extension at ${options.extensionDir} (no manifest.json). Run \`local-browser-agent install\`.`);
   }
   prepareProfile(options.profileDir);
+  if (refreshWorkerCache(options.profileDir, options.extensionDir)) log('extension rebuilt: cleared the old cached background code');
   // For development only: a DevTools port on this machine, so test scripts can drive the side panel.
   const devPort = process.env.LBA_CDP_PORT;
   const args = [...browserArgs(options), ...(devPort ? [`--remote-debugging-port=${Number(devPort)}`] : [])];
