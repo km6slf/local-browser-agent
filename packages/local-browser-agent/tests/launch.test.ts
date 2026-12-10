@@ -85,6 +85,10 @@ describe('one tab at start', () => {
     expect(tabsToClose([{ targetId: 'e', url: 'edge://newtab/' }])).toEqual({ keep: 'e', close: [] });
     // Nothing to keep: a blank tab is opened before the others close.
     expect(tabsToClose([pages[0]!])).toEqual({ keep: null, close: ['a'] });
+    // An agent's tab, opened while the browser was starting, stays; with no blank tab it is the one kept.
+    const withAgent = [...pages, { targetId: 'd', url: 'https://www.amazon.com/', agent: true }];
+    expect(tabsToClose(withAgent)).toEqual({ keep: 'b', close: ['a', 'c'] });
+    expect(tabsToClose([pages[0]!, withAgent[3]!])).toEqual({ keep: 'd', close: ['a'] });
   });
 });
 

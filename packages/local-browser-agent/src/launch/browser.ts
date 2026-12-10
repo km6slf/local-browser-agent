@@ -258,17 +258,19 @@ async function prepare(
     if (i >= 50) throw new Error('nanobrowser started, but its service worker never became ready.');
     await sleep(200);
   }
+  // Tabs first, the bridge last: once the bridge is on, an agent waiting for this browser opens its tab at once, and a
+  // tidy-up after that would close the agent's tab as a leftover.
+  await tidyTabs(cdp, worker.targetId);
+  if (options.model) {
+    const done = await evaluate(cdp, worker.targetId, applyModelScript(options.model));
+    log(`model: ${String(done)}`);
+  }
   await evaluate(
     cdp,
     worker.targetId,
     `chrome.storage.local.set({ 'nb.bridge': { enabled: true, token: ${JSON.stringify(options.token)}, port: ${Number(options.port)} } })`,
   );
   log(`extension ${extensionId}: bridge on`);
-  if (options.model) {
-    const done = await evaluate(cdp, worker.targetId, applyModelScript(options.model));
-    log(`model: ${String(done)}`);
-  }
-  await tidyTabs(cdp);
   if (options.panel !== false) await followTabsWithPanel(cdp, extensionId, worker.targetId, log);
   return { child, cdp, extensionId, exited };
 }
@@ -278,18 +280,34 @@ async function prepare(
  * and nanobrowser opens its welcome page at every start of an unpacked build. The profile is the agent's, so a new tab
  * page is kept and the rest closed; the tab kept is chosen first, so the window never loses its last tab.
  */
-export function tabsToClose(pages: { targetId: string; url: string }[]): { keep: string | null; close: string[] } {
+export function tabsToClose<T extends string | number>(
+  pages: { targetId: T; url: string; agent?: boolean }[],
+): { keep: T | null; close: T[] } {
   const blank = /^(chrome|edge|brave):\/\/(newtab|new-tab-page)\/?$|^about:blank$/;
-  const keep = pages.find((p) => blank.test(p.url)) ?? null;
-  return { keep: keep?.targetId ?? null, close: pages.filter((p) => p !== keep).map((p) => p.targetId) };
+  // A tab an agent works in is never closed: a waiting agent can open its tab while the browser is still starting.
+  const keep = pages.find((p) => !p.agent && blank.test(p.url)) ?? pages.find((p) => p.agent) ?? null;
+  return { keep: keep?.targetId ?? null, close: pages.filter((p) => p !== keep && !p.agent).map((p) => p.targetId) };
 }
 
-async function tidyTabs(cdp: CdpPipe): Promise<void> {
+/**
+ * Through nanobrowser's worker: its tab records (`nb.scope`) and the tab groups it puts the agent's tabs in tell an
+ * agent's tab from a restored one, which DevTools targets cannot.
+ */
+async function tidyTabs(cdp: CdpPipe, workerId: string): Promise<void> {
   await sleep(2_000);
-  const pages = (await targets(cdp)).filter((t) => t.type === 'page' && !t.url.startsWith('devtools:'));
-  const { keep, close } = tabsToClose(pages);
-  if (!keep && close.length) await cdp.send('Target.createTarget', { url: 'about:blank' });
-  for (const targetId of close) await cdp.send('Target.closeTarget', { targetId }).catch(() => undefined);
+  const pages = (await evaluate(
+    cdp,
+    workerId,
+    `(async () => {
+      const scope = ((await chrome.storage.session.get('nb.scope'))['nb.scope'] || { tabs: {} }).tabs || {};
+      return (await chrome.tabs.query({}))
+        .filter(t => !/^devtools:/.test(t.url || t.pendingUrl || ''))
+        .map(t => ({ targetId: t.id, url: t.url || t.pendingUrl || '', agent: String(t.id) in scope || t.groupId > -1 }));
+    })()`,
+  )) as { targetId: number; url: string; agent: boolean }[];
+  const { keep, close } = tabsToClose(pages ?? []);
+  if (!keep && close.length) await evaluate(cdp, workerId, `chrome.tabs.create({ url: 'about:blank' }).then(() => true)`);
+  if (close.length) await evaluate(cdp, workerId, `chrome.tabs.remove(${JSON.stringify(close)}).then(() => true, () => false)`);
 }
 
 /**
