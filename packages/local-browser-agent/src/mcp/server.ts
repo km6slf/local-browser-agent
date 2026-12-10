@@ -68,14 +68,28 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
     return { tools: fallbackTools() };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params;
     const client = server.getClientVersion()?.name;
     const thread = threadOf(req.params._meta);
     try {
       let r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
       if (noBrowser(r) && options.startBrowser) {
-        const failed = await options.startBrowser();
+        // Opening the browser takes a while: a client that asked for progress hears what is happening meanwhile.
+        const token = req.params._meta?.progressToken;
+        let beat = 0;
+        const tell = () =>
+          token === undefined
+            ? undefined
+            : void extra
+                .sendNotification({
+                  method: 'notifications/progress',
+                  params: { progressToken: token, progress: beat++, message: MSG.STARTING_BROWSER },
+                })
+                .catch(() => undefined);
+        tell();
+        const ticker = token === undefined ? undefined : setInterval(tell, 5000);
+        const failed = await options.startBrowser().finally(() => clearInterval(ticker));
         if (failed) return errorResult(`${MSG.NO_BROWSER} ${failed}`);
         r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
       }

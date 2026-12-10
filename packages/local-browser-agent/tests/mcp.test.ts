@@ -286,6 +286,17 @@ describe('opening the browser on a tool call', () => {
     expect(r.isError).toBeFalsy();
   });
 
+  it('tells a client that asked for progress that the browser is opening', async () => {
+    const answers: unknown[] = [none, ok];
+    const daemon = { tools: async () => null, call: async () => answers.shift() as never };
+    const client = await callWith(daemon, async () => null);
+    const heard: string[] = [];
+    await client.callTool({ name: 'tabs', arguments: { action: 'list' } }, undefined, {
+      onprogress: (p) => void heard.push(String(p.message)),
+    });
+    expect(heard[0]).toMatch(/Opening the browser/);
+  });
+
   it('says why when the browser could not be opened, and does not start it for a browser lost during a call', async () => {
     const daemon = { tools: async () => null, call: async () => none as never };
     const client = await callWith(daemon, async () => 'nanobrowser did not connect within 30 s.');

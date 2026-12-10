@@ -83,7 +83,11 @@ machine. Until then, setup is manual (see below).
    `limit.context` to the context the server really runs (Strata: 131072).
 4. **The browser opens by itself:** the first time an OpenCode session calls a browser tool and no browser is
    connected, the MCP server runs `launch` (Brave or Edge, below) and waits up to 30 s for nanobrowser to connect.
-   Its output goes to `launch.log` in the state directory; `LBA_AUTOLAUNCH=0` turns this off.
+   Its output goes to `launch.log` in the state directory; `LBA_AUTOLAUNCH=0` turns this off. Meanwhile, a client
+   that asked for progress gets "Opening the browser…" every 5 s.
+   - Every OpenCode session gets its own nanobrowser conversation and its own tabs, with its own messages in the
+     side panel; a new session never continues an earlier session's browser conversation. Sending the same prompt in
+     two sessions therefore opens two tabs.
    - To use your everyday browser instead: load `<fork>/dist` there (extensions page → Developer mode → Load
      unpacked), turn on Settings → Outside agents in nanobrowser, copy the token and run
      `node packages/local-browser-agent/dist/cli.js pair <token>`.

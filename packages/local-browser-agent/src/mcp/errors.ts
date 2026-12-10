@@ -2,6 +2,7 @@ import type { ClientResult } from '../protocol.js';
 
 /** Messages from contracts/mcp-server.md ("Errors"). */
 export const MSG = {
+  STARTING_BROWSER: 'Opening the browser (this takes up to 30 s the first time)…',
   NO_BROWSER:
     'No browser is connected. Run `local-browser-agent launch`, or open nanobrowser and check that it is paired.',
   NOT_PAIRED:
