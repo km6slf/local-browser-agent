@@ -119,6 +119,11 @@ different one in each. Tested on Windows 11 with a 12 GB GPU:
   may unload an idle model; nanobrowser then reports "No models loaded".
 - **One model on the GPU at a time** on a 12 GB card: stop Strata (`strata runtime stop --profile <profile>`) before
   loading a model in LM Studio or a local Ollama model, and the other way round. Ollama's cloud models need no GPU.
+- **Image input (vision projector) is optional.** The agent works from page text; with image input it can also read
+  what exists only as a picture, such as charts drawn on a canvas. On a 12 GB GPU the picture reader doesn't fit beside
+  Qwen4-35B-A3B: in OpenCode, one screenshot made every later task about 10 times slower until Strata was restarted.
+  nanobrowser's side panel agent slowed down far less. With more GPU memory, turn it on. Tested on 9 of the test pages'
+  tasks: all passed without image input except reading the canvas chart, which both agents read with it.
 
 ### Pi
 
