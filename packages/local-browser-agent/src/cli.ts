@@ -38,6 +38,7 @@ import {
   type InstallRecord,
 } from './install/opencode.js';
 import { parseJsonc } from './doctor/checks.js';
+import { RELEASE, installRelease } from './install/release.js';
 import { writeFileSync } from 'node:fs';
 import { defaultBrowser, extensionIdForPath, launchBrowser } from './launch/browser.js';
 import { nanobrowserModel } from './launch/model.js';
@@ -55,9 +56,11 @@ Commands:
   launch [--browser brave|edge|chrome|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
                                         Open a browser with nanobrowser, paired, with its side panel and OpenCode's
                                         model; runs until the browser closes
-  install [--extension <dir> | --from-source <repo>] [--no-agent] [--config <path>]
+  install [--download | --extension <dir> | --from-source <repo>] [--no-agent] [--config <path>]
                                         Register the nanobrowser MCP server and the "browser" agent in OpenCode
-                                        (backup first; running it again changes nothing) and remember the extension
+                                        (backup first; running it again changes nothing) and set up the extension:
+                                        the fork's release (${RELEASE.tag}, SHA-256 checked) unless one is given or
+                                        already installed; --download updates to that release
   uninstall [--config <path>]           Undo install: remove the server and the agent it added (backup first)
 
 State directory: ${statePaths().dir} (override with LBA_STATE_DIR)
@@ -114,7 +117,7 @@ function browserStarter(
       try {
         const extensionDir = readRecord(paths)?.extensionDir ?? join(paths.dir, 'extension');
         if (!existsSync(join(extensionDir, 'manifest.json'))) {
-          return 'No nanobrowser build is installed for `launch` (run `local-browser-agent install --extension <dir>`).';
+          return 'No nanobrowser build is installed for `launch` (run `local-browser-agent install`).';
         }
         const log = join(paths.dir, 'launch.log');
         if (Date.now() - lastStart > 60_000) {
@@ -336,8 +339,15 @@ function loadConfig(path: string): { config: Record<string, unknown>; comments: 
   }
 }
 
-/** The extension build: a folder given, one built from the fork's source, or the one an earlier install recorded. */
-function extensionFor(values: { extension?: string; 'from-source'?: string }, previous?: string): string | Error | undefined {
+/**
+ * The extension build: a folder given, one built from the fork's source, the one an earlier install recorded, or else
+ * the fork's release, downloaded and checked (also with --download, to update to the release this version pins).
+ */
+async function extensionFor(
+  values: { extension?: string; 'from-source'?: string; download?: boolean },
+  stateDir: string,
+  previous?: string,
+): Promise<string | Error> {
   if (values['from-source']) {
     const repo = resolve(values['from-source']);
     if (!existsSync(join(repo, 'package.json'))) return new Error(`${repo} is not the nanobrowser fork's folder.`);
@@ -349,15 +359,25 @@ function extensionFor(values: { extension?: string; 'from-source'?: string }, pr
     return join(repo, 'dist');
   }
   if (values.extension) return resolve(values.extension);
-  return previous;
+  if (previous && !values.download) return previous;
+  err(`Downloading nanobrowser ${RELEASE.tag} from ${RELEASE.url} …`);
+  try {
+    const dir = await installRelease(join(stateDir, 'extension'));
+    err(`Checked SHA-256 ${RELEASE.sha256}; unpacked in ${dir}.`);
+    return dir;
+  } catch (e) {
+    return new Error(`${(e as Error).message}
+Or build it yourself: --from-source <fork folder> (km6slf/nanobrowser, branch mcp-bridge).`);
+  }
 }
 
-function cmdInstall(argv: string[]): number {
+async function cmdInstall(argv: string[]): Promise<number> {
   const { values } = parseArgs({
     args: argv,
     options: {
       extension: { type: 'string' },
       'from-source': { type: 'string' },
+      download: { type: 'boolean' },
       config: { type: 'string' },
       'no-agent': { type: 'boolean' },
     },
@@ -365,18 +385,18 @@ function cmdInstall(argv: string[]): number {
   const paths = statePaths();
   const previous = readRecord(paths);
   const configPath = values.config ?? previous?.configPath ?? opencodeConfigPath();
-  const extensionDir = extensionFor(values, previous?.extensionDir);
+  const loaded = loadConfig(configPath);
+  if ('error' in loaded) {
+    err(`Can't read ${configPath}: ${loaded.error}. Nothing was changed.`);
+    return 1;
+  }
+  const extensionDir = await extensionFor(values, paths.dir, previous?.extensionDir);
   if (extensionDir instanceof Error) {
     err(extensionDir.message);
     return 1;
   }
-  if (extensionDir && !existsSync(join(extensionDir, 'manifest.json'))) {
+  if (!existsSync(join(extensionDir, 'manifest.json'))) {
     err(`No nanobrowser build at ${extensionDir} (no manifest.json). Build the fork, or use --from-source <repo>.`);
-    return 1;
-  }
-  const loaded = loadConfig(configPath);
-  if ('error' in loaded) {
-    err(`Can't read ${configPath}: ${loaded.error}. Nothing was changed.`);
     return 1;
   }
   const agent = values['no-agent'] ? null : templateAgent(TEMPLATE);
@@ -390,7 +410,7 @@ function cmdInstall(argv: string[]): number {
   const record: InstallRecord = {
     configPath,
     addedAgent: (previous?.addedAgent ?? false) || result.addedAgent,
-    ...(extensionDir ? { extensionDir } : {}),
+    extensionDir,
     backups,
     installedAt: previous?.installedAt ?? new Date().toISOString(),
   };
@@ -400,11 +420,7 @@ function cmdInstall(argv: string[]): number {
   if (result.changes.length && backups.length) out(`Backup: ${backups[backups.length - 1]}`);
   if (result.changes.length && loaded.comments) out('Note: the comments in that file were not kept (the backup has them).');
   if (result.changes.length) out('Restart OpenCode (and its background service) so it loads the server.');
-  out(
-    extensionDir
-      ? `nanobrowser: ${extensionDir}`
-      : 'nanobrowser: no build yet. Give one with --extension <fork>/dist, or --from-source <fork folder>.',
-  );
+  out(`nanobrowser: ${extensionDir}`);
   out('');
   out('Next:');
   out('  local-browser-agent launch      opens Brave (or Edge) with nanobrowser, paired, with your OpenCode model');

@@ -84,7 +84,10 @@ describe.skipIf(!built)('cli (dist)', () => {
     const config = join(dir, 'bad.json');
     writeFileSync(config, '{ not json');
     const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' });
-    expect(run('install', '--config', config, '--extension', dir).stderr).toMatch(/No nanobrowser build/);
+    const good = join(dir, 'good.json');
+    writeFileSync(good, '{}');
+    expect(run('install', '--config', good, '--extension', dir).stderr).toMatch(/No nanobrowser build/);
+    expect(readFileSync(good, 'utf8')).toBe('{}');
     const r = run('install', '--config', config);
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/Nothing was changed/);

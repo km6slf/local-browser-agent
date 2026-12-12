@@ -38,11 +38,13 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   - [x] The MCP server runs `launch` when a tool is called with no browser connected (not on listing tools), waits
     30 s, at most one launch a minute, `launch.log`, `LBA_AUTOLAUNCH=0` (2026-12-09)
   - [ ] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge)
-- [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
+- [x] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
+  (2026-12-11): release `v0.3.0-mcp.1` (mcp-bridge be71cdc, pre-release); unpacked into `<state>/extension`, so the
+  extension ID survives updates; `install --download` updates; entries outside the folder are refused
 - [x] T020 `install` / `uninstall`: backups, install record, idempotent, prints the next steps and undo (2026-12-09).
   Writes the config itself rather than `opencode mcp add`, to register the server by this copy's path (the package is
   not on npm, so `npx local-browser-agent` would fetch whatever has that name) with `codemode: false`, and to add the
-  `browser` agent; `--extension <dir>` or `--from-source <fork>`. The release download comes with T019
+  `browser` agent; `--extension <dir>` or `--from-source <fork>`; the release download since T019
 - [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
 - [x] T022 `status` command (2026-12-08)
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)

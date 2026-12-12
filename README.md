@@ -60,25 +60,30 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
   paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
   - nanobrowser's own suite (976 tests) passes with the bridge.
-  - This package has 55 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
+  - This package has 88 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages.
 
-Not yet done: the one-step `install` and `launch` commands, a release build of the fork, and acceptance on a clean
-machine. Until then, setup is manual (see below).
+Not yet done: acceptance on a clean machine.
 
 ## Setup
 
 1. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
-2. Build the fork (`km6slf/nanobrowser`, branch `mcp-bridge`) and register everything with OpenCode in one step:
+2. Set up the fork's extension and register everything with OpenCode in one step:
 
    ```
-   node packages/local-browser-agent/dist/cli.js install --from-source <path to the fork>
+   node packages/local-browser-agent/dist/cli.js install
    ```
 
-   or, with the fork already built, `install --extension <fork>/dist`. `install` adds the `nanobrowser` MCP server
-   (by this copy's path, outside Code Mode) and the `browser` agent to OpenCode's global config, backing the file up
-   first; running it again changes nothing, and `uninstall` removes what it added. A release zip that `install`
-   downloads is planned.
+   - **The extension:** `install` downloads the fork's
+     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.1), checks it against the SHA-256
+     pinned in this package (nothing is installed if it differs) and unpacks it into `extension` in the state
+     directory. That folder stays the same when you update, so the extension keeps its ID and its pairing.
+     `install --download` updates to the release this version pins.
+   - **Your own build instead:** `install --from-source <path to the fork>` builds `km6slf/nanobrowser` (branch
+     `mcp-bridge`) with pnpm; with the fork already built, `install --extension <fork>/dist`.
+   - **OpenCode:** `install` adds the `nanobrowser` MCP server (by this copy's path, outside Code Mode) and the
+     `browser` agent to OpenCode's global config, backing the file up first. Running it again changes nothing, and
+     `uninstall` removes what it added.
 3. Add your model's provider to `~/.config/opencode/opencode.json` (see [Models](#models)) and set its
    `limit.context` to the context the server really runs (Strata: 131072).
 4. **The browser opens by itself:** the first time an OpenCode session calls a browser tool and no browser is
@@ -88,7 +93,7 @@ machine. Until then, setup is manual (see below).
    - Every OpenCode session gets its own nanobrowser conversation and its own tabs, with its own messages in the
      side panel; a new session never continues an earlier session's browser conversation. Sending the same prompt in
      two sessions therefore opens two tabs.
-   - To use your everyday browser instead: load `<fork>/dist` there (extensions page → Developer mode → Load
+   - To use your everyday browser instead: load the `extension` folder of the state directory (or `<fork>/dist`) there (extensions page → Developer mode → Load
      unpacked), turn on Settings → Outside agents in nanobrowser, copy the token and run
      `node packages/local-browser-agent/dist/cli.js pair <token>`.
 5. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
