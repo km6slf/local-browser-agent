@@ -19,7 +19,7 @@ export const MAX_PROMPT_CHARS = 20_000;
 /** Longest single transcript entry; longer replies are cut with a note. */
 export const MAX_TRANSCRIPT_CHARS = 64_000;
 /** What this program offers beyond tool calls (sent in `welcome`). */
-export const FEATURES = ['transcript', 'prompt'] as const;
+export const FEATURES = ['transcript', 'prompt', 'activity', 'interrupt'] as const;
 
 export const TranscriptEntrySchema = z.object({
   /** The terminal's id for the message or text part: the extension shows each id once. */
@@ -82,6 +82,8 @@ export const ExtensionFrameSchema = z.discriminatedUnion('type', [
     session: z.string().min(1).max(64),
     text: z.string().min(1).max(MAX_PROMPT_CHARS),
   }),
+  /** Stop in the side panel: the terminal agent's current turn in the session ends. */
+  z.object({ type: z.literal('interrupt'), session: z.string().min(1).max(64) }),
 ]);
 
 export const ClientFrameSchema = z.discriminatedUnion('type', [
@@ -106,6 +108,8 @@ export const ClientFrameSchema = z.discriminatedUnion('type', [
     thread: z.string().min(1).max(128),
     entries: z.array(TranscriptEntrySchema).max(200),
   }),
+  /** The thread's terminal started (busy) or finished a turn, so its conversation shows running or idle. */
+  z.object({ type: z.literal('activity'), thread: z.string().min(1).max(128), busy: z.boolean() }),
   /** Whether a prompt from the side panel reached the terminal agent. */
   z.object({
     type: z.literal('prompt.result'),

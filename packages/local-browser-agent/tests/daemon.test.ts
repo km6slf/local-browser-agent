@@ -113,7 +113,7 @@ describe('/bridge auth', () => {
     const ext = extension(ctx);
     await ext.opened;
     ext.send({ type: 'hello', protocol: 1, token: ctx.token, tools: [] });
-    expect((await ext.next('welcome')).features).toEqual(['transcript', 'prompt']);
+    expect((await ext.next('welcome')).features).toEqual(['transcript', 'prompt', 'activity', 'interrupt']);
     ext.close();
   });
 
@@ -330,6 +330,42 @@ describe('relay', () => {
     await c.next('prompt');
     c.close();
     expect(await ext.next('prompt.result')).toMatchObject({ id: 'p4', ok: false });
+    ext.close();
+  });
+
+  it("relays a thread's turns once its session is open, sending the last state when it opens", async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    // A turn starts before its first browser call: kept, and sent when the call opens the session.
+    c.send({ type: 'activity', thread: 'ses_a', busy: true });
+    await sleep(100);
+    expect(ext.has('activity')).toBe(false);
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    expect(await ext.next('activity')).toEqual({ type: 'activity', session: call.session, busy: true });
+    c.send({ type: 'activity', thread: 'ses_a', busy: false });
+    expect(await ext.next('activity')).toEqual({ type: 'activity', session: call.session, busy: false });
+    c.close();
+    ext.close();
+  });
+
+  it('routes Stop from the side panel to the thread, and nowhere for unknown sessions', async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    ext.send({ type: 'interrupt', session: 'nope' });
+    ext.send({ type: 'interrupt', session: call.session });
+    expect(await c.next('thread.interrupt')).toEqual({ type: 'thread.interrupt', thread: 'ses_a' });
+    await sleep(100);
+    expect(c.has('thread.interrupt')).toBe(false);
+    c.close();
     ext.close();
   });
 

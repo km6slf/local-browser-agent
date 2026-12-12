@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   OpenCodeLink,
+  activityFromEvent,
   discoverServers,
   entriesFromMessages,
   entryFromEvent,
@@ -70,6 +71,23 @@ describe('reading OpenCode', () => {
     expect(entryFromEvent({ type: 'session.reasoning.ended', data: { sessionID: 's', text: 'thinking' } })).toBeNull();
   });
 
+  it('reads when a session starts and finishes a turn from the event stream', () => {
+    const status = (type: string) => ({ type: 'session.status', data: { sessionID: 's', status: { type } } });
+    expect(activityFromEvent(status('busy'))).toEqual({ session: 's', busy: true });
+    expect(activityFromEvent(status('retry'))).toEqual({ session: 's', busy: true });
+    expect(activityFromEvent(status('idle'))).toEqual({ session: 's', busy: false });
+    expect(activityFromEvent({ type: 'session.idle', data: { sessionID: 's' } })).toEqual({ session: 's', busy: false });
+    const execution = (kind: string) => ({ type: `session.execution.${kind}`, data: { sessionID: 's' } });
+    expect(activityFromEvent(execution('started'))).toEqual({ session: 's', busy: true });
+    for (const end of ['succeeded', 'failed', 'interrupted']) {
+      expect(activityFromEvent(execution(end))).toEqual({ session: 's', busy: false });
+    }
+    expect(activityFromEvent(execution('paused'))).toBeNull();
+    expect(activityFromEvent(status('unknown'))).toBeNull();
+    expect(activityFromEvent({ type: 'session.text.ended', data: { sessionID: 's' } })).toBeNull();
+    expect(activityFromEvent({ type: 'session.status', data: {} })).toBeNull();
+  });
+
   it('cuts a very long reply', () => {
     const [e] = entriesFromMessages([
       { id: 'm', type: 'assistant', content: [{ type: 'text', text: 'x'.repeat(MAX_TRANSCRIPT_CHARS + 10) }] },
@@ -104,6 +122,8 @@ describe('reading OpenCode', () => {
 function fakeOpenCode() {
   const password = 'secret';
   const prompts: string[] = [];
+  const interrupts: string[] = [];
+  const active: Record<string, unknown> = {};
   const streams: ServerResponse[] = [];
   const messages: unknown[] = [{ id: 'msg_1', type: 'user', text: 'Find the cheapest mug' }];
   const server: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -120,6 +140,11 @@ function fakeOpenCode() {
     }
     if (url.pathname === '/api/session/ses_1') return void res.end(JSON.stringify({ data: { id: 'ses_1' } }));
     if (url.pathname === '/api/session/ses_1/message') return void res.end(JSON.stringify({ data: messages }));
+    if (url.pathname === '/api/session/active') return void res.end(JSON.stringify({ data: active }));
+    if (url.pathname === '/api/session/ses_1/interrupt' && req.method === 'POST') {
+      interrupts.push('ses_1');
+      return void res.end(JSON.stringify({ data: { interrupted: true } }));
+    }
     if (url.pathname === '/api/session/ses_1/prompt' && req.method === 'POST') {
       let body = '';
       req.on('data', (d) => (body += d));
@@ -134,6 +159,8 @@ function fakeOpenCode() {
   return {
     password,
     prompts,
+    interrupts,
+    active,
     emit: (event: unknown) => streams.forEach((s) => s.write(`data: ${JSON.stringify(event)}\n\n`)),
     start: () =>
       new Promise<string>((resolve) =>
@@ -196,6 +223,42 @@ describe('OpenCodeLink', () => {
     link.resend('ses_1');
     await sleep(100);
     expect(sent).toEqual([{ thread: 'ses_1', entries: [{ id: 'msg_1', role: 'user', text: 'Find the cheapest mug' }] }]);
+  });
+
+  it('says when the session works on a turn, once per change, and stops it on request', async () => {
+    const oc = fakeOpenCode();
+    const url = await oc.start();
+    const activity: string[] = [];
+    oc.active.ses_1 = { type: 'busy' };
+    const link = new OpenCodeLink({
+      logger: quiet,
+      send: () => {},
+      activity: (thread, busy) => activity.push(`${thread} ${busy ? 'busy' : 'idle'}`),
+      servers: () => [{ url, password: oc.password }],
+    });
+    cleanup = async () => {
+      link.close();
+      await oc.stop();
+    };
+    // Linked mid-turn: busy, from the list of active sessions.
+    expect(await link.watch('ses_1')).toBe(true);
+    expect(activity).toEqual(['ses_1 busy']);
+    await sleep(100);
+    const status = (sessionID: string, type: string) => ({ type: 'session.status', data: { sessionID, status: { type } } });
+    oc.emit(status('ses_1', 'busy'));
+    oc.emit(status('ses_other', 'idle'));
+    oc.emit({ type: 'session.execution.succeeded', data: { sessionID: 'ses_1' } });
+    oc.emit(status('ses_1', 'idle'));
+    await sleep(150);
+    expect(activity).toEqual(['ses_1 busy', 'ses_1 idle']);
+    // After the browser restarted, the state is sent again with the transcript.
+    link.resend('ses_1');
+    await sleep(100);
+    expect(activity.at(-1)).toBe('ses_1 idle');
+    expect(activity).toHaveLength(3);
+    expect(await link.interrupt('ses_1')).toBe(true);
+    expect(oc.interrupts).toEqual(['ses_1']);
+    expect(await link.interrupt('ses_unknown')).toBe(false);
   });
 
   it('leaves a session no server knows unlinked', async () => {

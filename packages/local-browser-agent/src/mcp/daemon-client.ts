@@ -31,6 +31,8 @@ export interface DaemonClientOptions {
   onThreadReopened?: (thread: string) => void;
   /** The user typed a message for a thread in the side panel; resolves with whether the terminal took it. */
   onPrompt?: (thread: string, text: string) => Promise<{ ok: boolean; message?: string }>;
+  /** The user pressed Stop in a thread's conversation in the side panel: end the terminal agent's turn. */
+  onInterrupt?: (thread: string) => void;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -135,6 +137,8 @@ export class DaemonClient {
       this.opts.onThreadReopened?.(m.thread);
     } else if (m.type === 'prompt' && typeof m.id === 'string' && typeof m.thread === 'string') {
       this.onPrompt(m.id, m.thread, m.text);
+    } else if (m.type === 'thread.interrupt' && typeof m.thread === 'string') {
+      this.opts.onInterrupt?.(m.thread);
     }
   }
 
@@ -152,6 +156,11 @@ export class DaemonClient {
   /** A thread's new messages, for its conversation in the side panel. Dropped while the daemon is unreachable. */
   transcript(thread: string, entries: TranscriptEntry[]): void {
     if (this.isConnected) this.ws?.send(JSON.stringify({ type: 'transcript', thread, entries }));
+  }
+
+  /** A thread's terminal started or finished a turn. Dropped while the daemon is unreachable. */
+  activity(thread: string, busy: boolean): void {
+    if (this.isConnected) this.ws?.send(JSON.stringify({ type: 'activity', thread, busy }));
   }
 
   private spawnDaemon(): void {

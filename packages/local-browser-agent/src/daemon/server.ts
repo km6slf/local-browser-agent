@@ -63,6 +63,8 @@ interface Thread {
   client: ClientConn;
   sessionOpenOn: Bridge | null;
   opening: { bridge: Bridge; promise: Promise<void> } | null;
+  /** Whether the thread's terminal works on a turn, as its client last said; sent again when the session opens. */
+  busy?: boolean;
 }
 
 interface ClientConn {
@@ -342,7 +344,29 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       }
       case 'prompt':
         return forwardPrompt(b, f.id, f.session, f.text);
+      case 'interrupt':
+        return forwardInterrupt(b, f.session);
     }
+  }
+
+  /** Stop in the side panel: the thread's client ends the terminal agent's current turn. */
+  function forwardInterrupt(b: Bridge, session: string): void {
+    const t = threadsBySession.get(session);
+    if (!t || t.client.closed || t.sessionOpenOn !== b || !t.key) return;
+    log.log('info', 'stop from the side panel', { session });
+    send(t.client.ws, { type: 'thread.interrupt', thread: t.key });
+  }
+
+  /**
+   * A thread's terminal started or finished a turn. It goes to the extension once the thread's session is open there;
+   * the last state is kept and sent when it opens, since a turn's first browser call opens it mid-turn.
+   */
+  function forwardActivity(c: ClientConn, key: string, busy: boolean): void {
+    // It can arrive just before the thread's first call does.
+    const t = threadOf(c, key);
+    t.busy = busy;
+    const b = bridge;
+    if (b && t.sessionOpenOn === b) send(b.ws, { type: 'activity', session: t.sessionId, busy });
   }
 
   /**
@@ -445,6 +469,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         });
       }
       if (f.type === 'transcript') return forwardTranscript(c, f.thread, f.entries);
+      if (f.type === 'activity') return forwardActivity(c, f.thread, f.busy);
       if (f.type === 'prompt.result') return answerPrompt(c, f.id, f.ok, f.message);
       if (f.client && c.clientName === 'mcp') c.clientName = f.client;
       void handleCall(c, f.id, f.tool, f.args, f.thread ?? '');
@@ -527,6 +552,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       () => {
         t.sessionOpenOn = b;
         t.opening = null;
+        if (t.busy !== undefined) send(b.ws, { type: 'activity', session: t.sessionId, busy: t.busy });
       },
       (e: unknown) => {
         t.opening = null;

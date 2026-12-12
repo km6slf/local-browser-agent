@@ -60,6 +60,8 @@ export interface OpenCodeLinkOptions {
   logger: Logger;
   /** Sends a session's new messages to its conversation (through the daemon). */
   send: (thread: string, entries: TranscriptEntry[]) => void;
+  /** Says when a session's terminal starts (busy) and finishes a turn, so its conversation shows running or idle. */
+  activity?: (thread: string, busy: boolean) => void;
   servers?: () => OpenCodeServer[];
   fetch?: Fetch;
   /** Wait before reconnecting the event stream. */
@@ -70,6 +72,8 @@ interface Watched {
   /** Ids already sent, so a backfill after a reconnect sends only what is new. */
   sent: Set<string>;
   ready: Promise<boolean>;
+  /** Whether the session works on a turn, as last sent. */
+  busy?: boolean;
 }
 
 /** A user message or reply text as one transcript entry; very long text is cut with a note. */
@@ -130,7 +134,38 @@ export function entryFromEvent(event: unknown): { session: string; entry: Transc
   return null;
 }
 
-const EVENT_TYPES = ['session.inbox.enqueued', 'session.text.ended'];
+/**
+ * Whether a session works on a turn, from OpenCode's stream. OpenCode 2.5 names each turn with
+ * `session.execution.started` and then `succeeded`, `failed` or `interrupted`; `session.status` (idle, busy, or
+ * retry: busy, waiting to try the model again) and `session.idle` are read too, for servers that send those.
+ */
+export function activityFromEvent(event: unknown): { session: string; busy: boolean } | null {
+  if (!event || typeof event !== 'object') return null;
+  const e = event as { type?: unknown; data?: Record<string, unknown> };
+  const d = e.data;
+  if (!d || typeof d.sessionID !== 'string') return null;
+  if (e.type === 'session.execution.started') return { session: d.sessionID, busy: true };
+  if (/^session.execution.(succeeded|failed|interrupted)$/.test(String(e.type))) {
+    return { session: d.sessionID, busy: false };
+  }
+  if (e.type === 'session.idle') return { session: d.sessionID, busy: false };
+  if (e.type !== 'session.status') return null;
+  const type = (d.status as { type?: unknown } | undefined)?.type;
+  if (type === 'idle') return { session: d.sessionID, busy: false };
+  if (type === 'busy' || type === 'retry') return { session: d.sessionID, busy: true };
+  return null;
+}
+
+const EVENT_TYPES = [
+  'session.inbox.enqueued',
+  'session.text.ended',
+  'session.execution.started',
+  'session.execution.succeeded',
+  'session.execution.failed',
+  'session.execution.interrupted',
+  'session.status',
+  'session.idle',
+];
 
 export class OpenCodeLink {
   #watched = new Map<string, Watched>();
@@ -188,6 +223,7 @@ export class OpenCodeLink {
       if (server !== this.#server) return false;
       this.#openStream();
       await this.#backfill(session, w);
+      await this.#syncActivity(session, w);
       this.opts.logger.log('info', 'linked the OpenCode session to its conversation in the side panel', { session });
       return true;
     })().catch((e: unknown) => {
@@ -205,6 +241,24 @@ export class OpenCodeLink {
     const fresh = entries.filter((e) => !w.sent.has(e.id));
     for (const e of fresh) w.sent.add(e.id);
     for (let i = 0; i < fresh.length; i += 200) this.opts.send(session, fresh.slice(i, i + 200));
+  }
+
+  /** Sends whether the session works on a turn, when it changed (or always, with `force`). */
+  #setBusy(session: string, w: Watched, busy: boolean, force = false): void {
+    if (w.busy === busy && !force) return;
+    w.busy = busy;
+    this.opts.activity?.(session, busy);
+  }
+
+  /** Whether the session works on a turn now, from OpenCode's list of active sessions. */
+  async #syncActivity(session: string, w: Watched): Promise<void> {
+    const server = this.#server;
+    if (!server || !this.opts.activity) return;
+    const r = await this.#get(server, '/api/session/active');
+    if (!r.ok) return;
+    const body = (await r.json()) as { data?: unknown };
+    const active = body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : {};
+    this.#setBusy(session, w, Boolean(active[session]));
   }
 
   async #backfill(session: string, w: Watched): Promise<void> {
@@ -235,7 +289,12 @@ export class OpenCodeLink {
             signal: abort.signal,
           });
           if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
-          if (!first) for (const [session, w] of this.#watched) void this.#backfill(session, w).catch(() => {});
+          if (!first) {
+            for (const [session, w] of this.#watched) {
+              void this.#backfill(session, w).catch(() => {});
+              void this.#syncActivity(session, w).catch(() => {});
+            }
+          }
           first = false;
           await this.#read(r.body, abort.signal);
         } catch (e) {
@@ -269,6 +328,9 @@ export class OpenCodeLink {
         const found = entryFromEvent(event);
         const w = found && this.#watched.get(found.session);
         if (found && w) this.#emit(found.session, w, [found.entry]);
+        const activity = activityFromEvent(event);
+        const aw = activity && this.#watched.get(activity.session);
+        if (activity && aw) this.#setBusy(activity.session, aw, activity.busy);
       }
     }
   }
@@ -280,6 +342,7 @@ export class OpenCodeLink {
     void w.ready.then((linked) => {
       if (!linked) return;
       w.sent.clear();
+      if (w.busy !== undefined) this.#setBusy(session, w, w.busy, true);
       return this.#backfill(session, w);
     });
   }
@@ -309,6 +372,22 @@ export class OpenCodeLink {
         ok: false,
         message: `The terminal did not take the message: ${(e as Error).message}`,
       };
+    }
+  }
+
+  /** Stop in the side panel: OpenCode ends the session's current turn. */
+  async interrupt(session: string): Promise<boolean> {
+    if (!(await this.watch(session)) || !this.#server) return false;
+    try {
+      const r = await this.#fetch(
+        new URL(`/api/session/${encodeURIComponent(session)}/interrupt`, this.#server.url),
+        { method: 'POST', headers: this.#headers(this.#server, true), body: '{}', signal: AbortSignal.timeout(10_000) },
+      );
+      this.opts.logger.log('info', 'stopped the OpenCode session from the side panel', { session, status: r.status });
+      return r.ok;
+    } catch (e) {
+      this.opts.logger.log('warn', 'could not stop the OpenCode session', { session, error: (e as Error).message });
+      return false;
     }
   }
 

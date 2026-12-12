@@ -155,8 +155,13 @@ async function cmdMcp(argv: string[]): Promise<number> {
     onThreadReopened: (thread) => link?.resend(thread),
     onPrompt: (thread, text) =>
       link ? link.prompt(thread, text) : Promise.resolve({ ok: false, message: 'Not linked to a terminal.' }),
+    onInterrupt: (thread) => void link?.interrupt(thread),
   });
-  link = new OpenCodeLink({ logger, send: (thread, entries) => daemon.transcript(thread, entries) });
+  link = new OpenCodeLink({
+    logger,
+    send: (thread, entries) => daemon.transcript(thread, entries),
+    activity: (thread, busy) => daemon.activity(thread, busy),
+  });
   server = createMcpServer(daemon, {
     link,
     startBrowser: browserStarter(daemon, statePaths(), parsePort(values.port), logger),

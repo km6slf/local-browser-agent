@@ -36,13 +36,18 @@ Draft, to be agreed on nanobrowser#381 before the fork's PR. JSON text frames, o
   the client then sends the whole transcript again.
 - Daemon → client: `{ "type": "prompt", "id", "thread", "text" }`, answered with
   `{ "type": "prompt.result", "id", "ok", "message"? }` within 15 s.
+- `{ "type": "activity", "thread", "busy": boolean }`: the thread's terminal started (`true`) or finished a turn
+  (OpenCode 2.5's `session.execution.started` and `.succeeded`/`.failed`/`.interrupted`, or `session.status`, and its active sessions when the thread is linked or the event stream reconnects). The
+  daemon keeps the last value per thread and forwards it once the thread's session is open, and again when it opens.
+- Daemon → client: `{ "type": "thread.interrupt", "thread" }`: Stop in the side panel; the client ends the terminal
+  agent's current turn (OpenCode: `POST /api/session/{id}/interrupt`).
 
 ## Sessions (one per MCP client)
 - Daemon → extension: `{ "type": "session.open", "session": "<id>", "client": "opencode" }`
   → `{ "type": "session.opened", "session": "<id>" }` (the extension creates a layer session with its own tab scope).
 - `{ "type": "session.close", "session": "<id>" }` on MCP disconnect.
-- `welcome` carries `"features": ["transcript", "prompt"]`; an extension that gets none keeps the conversation for
-  the agent's steps only.
+- `welcome` carries `"features": ["transcript", "prompt", "activity", "interrupt"]`; an extension that gets none keeps
+  the conversation for the agent's steps only.
 
 ## The terminal conversation (sessions with a thread)
 - Daemon → extension: `{ "type": "transcript", "session", "entries": [ { "id", "role": "user" | "assistant", "text" } ] }`.
@@ -54,6 +59,13 @@ Draft, to be agreed on nanobrowser#381 before the fork's PR. JSON text frames, o
   the thread, which posts it to the terminal session as the user's message; the extension hears
   `{ "type": "prompt.result", "id", "ok", "message"? }` and shows a refusal in the panel. A message that arrived comes
   back in the transcript.
+- Daemon → extension: `{ "type": "activity", "session", "busy": boolean }` (`activity` feature): the terminal works on a
+  turn, or finished it. The conversation shows running while a browser call is in progress or the terminal is busy,
+  awaiting the user while a card is open, and idle a moment (1 s) after both end. Without the feature, only the calls
+  count, and idle waits longer (4 s) so the gaps between one turn's calls do not show.
+- Extension → daemon: `{ "type": "interrupt", "session" }` (`interrupt` feature): the user pressed Stop in the
+  conversation. Pending calls end with `USER_STOPPED` as before, and the daemon sends `thread.interrupt` to the thread's
+  client.
 
 ## Calls
 - Daemon → extension:
