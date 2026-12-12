@@ -39,7 +39,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
     30 s, at most one launch a minute, `launch.log`, `LBA_AUTOLAUNCH=0` (2026-12-09)
   - [ ] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge)
 - [x] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
-  (2026-12-11): release `v0.3.0-mcp.1` (mcp-bridge be71cdc, pre-release); unpacked into `<state>/extension`, so the
+  (2026-12-11): release `v0.3.0-mcp.1` (mcp-bridge be71cdc, pre-release; `v0.3.0-mcp.2` from 88bad38 on 2026-12-12 adds the hand-over and status fixes); unpacked into `<state>/extension`, so the
   extension ID survives updates; `install --download` updates; entries outside the folder are refused
 - [x] T020 `install` / `uninstall`: backups, install record, idempotent, prints the next steps and undo (2026-12-09).
   Writes the config itself rather than `opencode mcp add`, to register the server by this copy's path (the package is

@@ -75,7 +75,7 @@ Not yet done: acceptance on a clean machine.
    ```
 
    - **The extension:** `install` downloads the fork's
-     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.1), checks it against the SHA-256
+     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.2), checks it against the SHA-256
      pinned in this package (nothing is installed if it differs) and unpacks it into `extension` in the state
      directory. That folder stays the same when you update, so the extension keeps its ID and its pairing.
      `install --download` updates to the release this version pins.

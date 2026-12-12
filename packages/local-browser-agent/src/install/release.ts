@@ -13,14 +13,14 @@ export interface Release {
   url: string;
 }
 
-const TAG = 'v0.3.0-mcp.1';
-const ASSET = 'nanobrowser-mcp-bridge-0.3.0-mcp.1.zip';
+const TAG = 'v0.3.0-mcp.2';
+const ASSET = 'nanobrowser-mcp-bridge-0.3.0-mcp.2.zip';
 
 /** The build this version of the package was tested with. */
 export const RELEASE: Release = {
   tag: TAG,
   asset: ASSET,
-  sha256: '3078af18cd597a1f68282b1074ef0b7a58a6d3ae93481c789abbaf12f6157131',
+  sha256: 'b2f3d7bd0262d2117ed707f4a70f68b36de77993033c1ddf68f47e66a4e3cbee',
   url: `https://github.com/km6slf/nanobrowser/releases/download/${TAG}/${ASSET}`,
 };
 
