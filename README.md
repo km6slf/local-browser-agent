@@ -227,7 +227,9 @@ Next, in order:
 5. **Pi link.** The terminal ⇄ side panel link for Pi through a Pi extension (its `message_end` events for the
    transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
 6. **Hardening and upstream.**
-   - Reconnects after a worker restart, several clients, docs on the security model.
+   - Reconnects after a worker restart, several clients.
+   - Done: docs ([user guide](docs/user-guide.md), [OpenCode setup](docs/opencode.md),
+     [security model](docs/security.md)).
    - Keep the fork rebased on upstream.
    - Upstream: the MCP bridge is out of scope there for now (#381, closed). Fixes that stand on their own (the
      hit-test fix, the trial finding) can still be offered; the bridge only if a maintainer opens the scope.

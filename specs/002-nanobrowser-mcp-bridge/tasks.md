@@ -79,7 +79,8 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [ ] T037 Pi link: a Pi extension that sends the session's messages as the transcript (`message_end`) and takes
   messages typed in the side panel (`pi.sendUserMessage()`); the package's OpenCode link becomes one client of a
   client-neutral link. Pi already works over MCP without it (README → Pi), tested with Pi 1.9.0
-- [ ] T032 Docs: user guide, OpenCode setup, security model
+- [x] T032 Docs: user guide, OpenCode setup, security model (2026-12-18): `docs/user-guide.md`, `docs/opencode.md`,
+  `docs/security.md`
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
 - [ ] T034 👤 Upstream PRs (research R9). On hold for the bridge: #381 was closed on 2026-12-09 by its author, not a
   maintainer, because nanobrowser's AGENTS.md lists an MCP bridge as out of scope ("prototyping in your own fork … is
