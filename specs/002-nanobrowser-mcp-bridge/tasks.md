@@ -69,14 +69,14 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
   - 2026-12-18 (research R17): the llama.cpp counterpart measured with T-Inkling (`scripts/cache-bench.mjs`): the
     default RAM prompt cache gives one 64K slot the same speed as two slots (7.6K tokens read instead of 83K over
-    three rounds); documented in `docs/models.md`. Strata on Bill's PC still to do (👤)
+    three rounds); documented in `docs/models.md`. Strata on the maintainer's PC still to do (👤)
 - [x] T029 `doctor`: model endpoint (listed or answering, declared vs served context), `/health` images, bridge state,
   pairing, OpenCode registration and agent, Ollama's origin check for the paired extension, the panel link (2026-12-09;
   the conversation cache is measured under T028)
 - [ ] T030 Live suite: 001 `fixtures/tasks.json` through OpenCode + bridge + Strata (SC-007)
   - 2026-12-18 (research R16): 27 of 31 with T-Inkling through `scripts/live-suite.mjs` (a stand-in loop for
     OpenCode with the `browser` agent's prompt); two failures are payment steps by design. Still to do: through
-    OpenCode 2.5 itself and with Strata (👤, Bill's PC)
+    OpenCode 2.5 itself and with Strata (👤, maintainer's PC)
 - [x] T038 T-Inkling 2 Mini Prime as the recommended local model: provider template, `docs/models.md` (serving on the
   TernaryNet llama.cpp fork), `doctor` for llama.cpp servers (context per slot from `/props`, images, `--jinja`,
   T-Inkling's context and sampling) (2026-12-18; doctor run against T-Inkling v1.1 on an RTX 4070, 64K)

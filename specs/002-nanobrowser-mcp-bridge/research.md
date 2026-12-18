@@ -218,7 +218,7 @@ with 2 calls (open, read). Cards: shop-remove-item and form-fill-submit each ask
 - A first try lost 300 s on shop-remove-item: the stand-in user's panel was not subscribed to the task, so the card
   was never answered (fixed in the script, not in the product).
 - Not covered: OpenCode itself as the loop (installed here: OpenCode 1.19.6, while the package targets 2.5's
-  `mcp.servers`, `codemode: false` and background service) and Strata (Windows, Bill's PC). Raw results:
+  `mcp.servers`, `codemode: false` and background service) and Strata (Windows, the maintainer's PC). Raw results:
   `t030-tasks.jsonl` (kept outside the repository).
 
 ## R17 Two agents on one llama.cpp server (T028's counterpart, 2026-12-18)
