@@ -82,7 +82,7 @@ describe.skipIf(!dist)('OpenCode → MCP → daemon → nanobrowser bridge', () 
     fixtures?.close();
     // Stop the daemon the MCP server started; it wrote its pid in the state folder.
     try {
-      process.kill(Number(readFileSync(join(stateDir, 'daemon.pid'), 'utf8').trim()));
+      process.kill(Number(readFileSync(join(stateDir, 'daemon.pid'), 'utf8').split('\n')[0]));
     } catch {}
     rmSync(stateDir, { recursive: true, force: true });
     rmSync(profile, { recursive: true, force: true });

@@ -453,8 +453,9 @@ async function runOne({ task, mode, scenario, policy }) {
     tabId = Number(/tabId["\s:=]+(\d+)/.exec(opened.text)?.[1] ?? /\btab (\d+)/i.exec(opened.text)?.[1]) || null;
     const conversationId = await conversationOf(client);
     if (!conversationId) throw new Error('the agent task did not appear in Recent tasks');
-    // The user watches the task (its cards come to this page) and chooses its mode.
-    await panel({ type: 'open', conversationId, tabId: homeTab });
+    // The user watches the task in the side panel of its tab (its cards come to this page) and chooses its mode.
+    // (`open` only brings a conversation that has tabs of its own forward; it does not show it in this panel.)
+    await panel({ type: 'subscribe', tabId: tabId ?? homeTab, conversationId });
     if (mode === 'auto') await panel({ type: 'set-mode', conversationId, mode: 'auto' });
     await sleep(300);
     const where = tabId ? `It is open in tab ${tabId} (${SITE}${task.start_url}).` : `It is open at ${SITE}${task.start_url}.`;
