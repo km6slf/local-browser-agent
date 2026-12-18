@@ -120,7 +120,7 @@ different one in each. Tested with a 12 GB GPU (Windows 11, and Linux for T-Inkl
 
 - **T-Inkling 2 Mini Prime is the recommended local model:** 8.0 GB, images through its adapter, and tool calling at
   least as good as Inkling 2 Mini Prime's. It needs TernaryNet's llama.cpp fork, `--jinja` and a 64K context; on a
-  12 GB GPU add `-ub 256`. Serving it, and setting it up in OpenCode and nanobrowser: [docs/models.md](docs/models.md).
+  12 GB GPU add `-ub 256` and set `GGML_CUDA_DISABLE_GRAPHS=1`. Serving it, and setting it up in OpenCode and nanobrowser: [docs/models.md](docs/models.md).
 - **Ollama refuses browser extensions** unless `OLLAMA_ORIGINS` allows them: nanobrowser's runs fail with 403. Set
   `OLLAMA_ORIGINS` to `chrome-extension://<extension id>` (the extensions page shows the id, and so does nanobrowser's
   error; separate several with commas; `chrome-extension://*` allows every extension), then quit Ollama from its tray

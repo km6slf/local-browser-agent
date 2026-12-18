@@ -22,7 +22,8 @@ server with the context agents need:
 
 ```bash
 # Linux, from the T-Inkling repository (scripts/run-linux.sh); the image adapter next to the model is found by itself
-LLAMA_SERVER=<fork>/build/bin/llama-server scripts/run-linux.sh T-Inkling-2-Mini-Prime.gguf 65536 -ub 256
+GGML_CUDA_DISABLE_GRAPHS=1 LLAMA_SERVER=<fork>/build/bin/llama-server \
+  scripts/run-linux.sh T-Inkling-2-Mini-Prime.gguf 65536 -ub 256
 ```
 
 ```powershell
@@ -33,7 +34,7 @@ scripts\run-windows.ps1 -Model T-Inkling-2-Mini-Prime.gguf -Context 65536 -Serve
 or by hand:
 
 ```bash
-llama-server -m T-Inkling-2-Mini-Prime.gguf --mmproj mmproj-Inkling-2-Mini-Q8_0.gguf \
+GGML_CUDA_DISABLE_GRAPHS=1 llama-server -m T-Inkling-2-Mini-Prime.gguf --mmproj mmproj-Inkling-2-Mini-Q8_0.gguf \
   -ngl 99 -fa on -c 65536 -np 1 -ub 256 -ctk q8_0 -ctv q8_0 --jinja \
   --temp 0.6 --top-p 1.0 --top-k 0 --min-p 0.0 --alias t-inkling-2-mini-prime \
   --spec-type ngram-mod --spec-ngram-mod-n-match 24 --spec-ngram-mod-n-min 48 --spec-ngram-mod-n-max 64 \
@@ -45,9 +46,12 @@ llama-server -m T-Inkling-2-Mini-Prime.gguf --mmproj mmproj-Inkling-2-Mini-Q8_0.
 - **64K context** (`-c 65536`): OpenCode's prompt and the 15 browser tools take about 15K tokens before the first page.
   With `-np 2` (two conversations at once, for example OpenCode and nanobrowser's side panel agent without waiting for
   each other), each slot gets half of `-c`: declare that half in OpenCode.
-- **12 GB GPUs (RTX 4070):** 64K with the image adapter fits with `-ub 256` (about 10.9 GB). With llama.cpp's default
-  batch size the first request failed with a CUDA launch error on an RTX 4070, because the compute buffer took the last
-  free memory. One slot of 64K or two of 32K fit; not more.
+- **12 GB GPUs (RTX 4070):** 64K with the image adapter fits with `-ub 256` and `GGML_CUDA_DISABLE_GRAPHS=1` (on
+  Windows, `$env:GGML_CUDA_DISABLE_GRAPHS = "1"` before starting it). Measured on Linux: a 62K-token prompt peaked
+  at 11.2 of 11.9 GB; prompts are read at about 1,250 tokens/s at 62K, and answers come at about 70 tokens/s (81 with
+  CUDA graphs). Without these, live browser runs crashed the server with CUDA out-of-memory errors: the default batch
+  size on the first request, `-ub 256` alone at about 14K tokens and `-ub 128` at about 54K, when CUDA graphs were
+  built for a longer context. One slot of 64K or two of 32K fit; not more.
 - **Smaller GPUs:** the run scripts take `RAM_EXPERTS=N` (Windows: `-RamExperts N`) to keep N expert layers in system
   RAM, slower but smaller; see the model's [memory guide](https://github.com/km6slf/T-Inkling-2-Mini-Prime/blob/main/docs/MEMORY.md).
 - **Sampling:** the model was tested with temperature 0.6, top-p 1.0, top-k 0 and min-p 0; the server uses them for
