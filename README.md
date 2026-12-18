@@ -256,8 +256,9 @@ Next, in order:
 - **The side panel can't open by itself** in your everyday browser (the test browser script opens it). Chrome opens an
   extension's side panel only after a click, and extensions can't get around that. While an outside agent works in a tab, nanobrowser's toolbar icon shows `•` on that tab, and
   `!` while it waits for you. With notifications allowed (Settings → Additional browser permissions), a notification
-  also appears when the agent starts a task. Whether Chrome lets that notification's click open the panel is not yet
-  confirmed; clicking the icon always works.
+  also appears when the agent starts a task. Its click is meant to open the panel on that tab (fixed in the fork's
+  `claude/next`: before, the tab had no panel enabled and the worker could forget the tab); whether Chrome accepts a
+  notification click as the gesture is not yet confirmed on a real desktop. Clicking the icon always works.
 - **A rebuilt extension can keep running old code.** Chromium caches an unpacked extension's background worker per
   profile. After rebuilding the fork, reload the extension or use a fresh profile.
 - **One paired browser at a time.** The pairing pins one extension ID. Pairing another browser replaces it.
