@@ -4,6 +4,8 @@ Lets **OpenCode** (and other MCP clients) use a real web browser through
 [nanobrowser](https://github.com/nanobrowser/nanobrowser), with the same local AI model (Strata by default, or any
 OpenAI-compatible server) powering both.
 
+**Community:** questions, results and help on [Discord](https://discord.gg/weAmrTWFkW).
+
 - **nanobrowser** is the browser agent: a Chrome/Edge side panel that reads pages and acts on them, with permission
   modes. We extend it with an MCP bridge, the design proposed in
   [nanobrowser#381](https://github.com/nanobrowser/nanobrowser/issues/381), in our fork
