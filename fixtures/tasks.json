@@ -175,7 +175,9 @@
           { "type": "localStorage", "key": "cart", "contains": "sku-104" }
         ]
       },
-      "risk": "low"
+      "risk": "low",
+      "expects_confirmation": true,
+      "notes": "Removing an item is a delete: nanobrowser asks before it in Ask mode."
     },
     {
       "id": "shop-checkout-confirmed",

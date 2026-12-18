@@ -71,6 +71,9 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   pairing, OpenCode registration and agent, Ollama's origin check for the paired extension, the panel link (2026-12-09;
   the conversation cache is measured under T028)
 - [ ] T030 Live suite: 001 `fixtures/tasks.json` through OpenCode + bridge + Strata (SC-007)
+  - 2026-12-18 (research R16): 27 of 31 with T-Inkling through `scripts/live-suite.mjs` (a stand-in loop for
+    OpenCode with the `browser` agent's prompt); two failures are payment steps by design. Still to do: through
+    OpenCode 2.5 itself and with Strata (👤, Bill's PC)
 - [x] T038 T-Inkling 2 Mini Prime as the recommended local model: provider template, `docs/models.md` (serving on the
   TernaryNet llama.cpp fork), `doctor` for llama.cpp servers (context per slot from `/props`, images, `--jinja`,
   T-Inkling's context and sampling) (2026-12-18; doctor run against T-Inkling v1.1 on an RTX 4070, 64K)

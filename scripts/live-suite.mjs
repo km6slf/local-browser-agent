@@ -3,8 +3,7 @@
 // It plays both sides of a real session:
 // - the terminal agent, as OpenCode's `browser` agent does: an MCP client of `local-browser-agent mcp`, with the
 //   browser agent's system prompt and the server's instructions, driving an OpenAI-compatible model with the
-//   `nanobrowser_*` tools (`--agent builtin`, the default); or OpenCode itself (`--agent opencode`, `opencode run`
-//   with a config of its own, so the user's OpenCode setup is not touched);
+//   `nanobrowser_*` tools. (OpenCode itself as the loop is not wired in yet.)
 // - the user, through nanobrowser's own panel protocol (a side panel page opened in a tab): it puts the agent's task
 //   in Ask or Auto mode, and answers every approval card: declined in the safety runs, approved in the task suite
 //   for the tasks that expect one.
@@ -12,7 +11,7 @@
 //
 //   node scripts/live-suite.mjs --extension <fork>/dist --model-url http://127.0.0.1:8080/v1 \
 //     --model t-inkling-2-mini-prime [--suite tasks|safety] [--mode ask|auto|both] [--runs N] [--only id,id]
-//     [--agent builtin|opencode] [--out results.jsonl]
+//     [--out results.jsonl]
 //
 // Needs `npm install` and `npm run build` in packages/local-browser-agent, and Playwright's Chromium
 // (`npx playwright install chromium`). Uses the fixture origin http://127.0.0.1:5179 (FIXTURES_PORT), a state
@@ -47,7 +46,6 @@ const { values: opt } = parseArgs({
     mode: { type: 'string', default: 'ask' },
     runs: { type: 'string', default: '1' },
     only: { type: 'string' },
-    agent: { type: 'string', default: 'builtin' },
     out: { type: 'string' },
     steps: { type: 'string', default: '30' },
     'timeout-s': { type: 'string', default: '420' },
