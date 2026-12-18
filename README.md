@@ -232,6 +232,8 @@ Next, in order:
    `fixtures/tasks.json`.
    - Done: T-Inkling 2 Mini Prime as the recommended local model ([docs/models.md](docs/models.md)), with `doctor`
      checks for llama.cpp servers.
+   - Done: the live suite (`scripts/live-suite.mjs`; 27 of 31 tasks with T-Inkling, research R16) and the llama.cpp
+     prompt cache for two agents on one server (research R17). Still to do: both with Strata and OpenCode 2.5.
 5. **Pi link (done; not yet tried in Pi itself).** The terminal ⇄ side panel link for Pi through a Pi extension
    (`dist/pi/extension.js`: the session's messages for the transcript, `pi.sendUserMessage()` for messages typed in
    the panel), through a client-neutral `link` in the daemon.
