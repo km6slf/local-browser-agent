@@ -220,3 +220,20 @@ with 2 calls (open, read). Cards: shop-remove-item and form-fill-submit each ask
 - Not covered: OpenCode itself as the loop (installed here: OpenCode 1.19.6, while the package targets 2.5's
   `mcp.servers`, `codemode: false` and background service) and Strata (Windows, Bill's PC). Raw results:
   `t030-tasks.jsonl` (kept outside the repository).
+
+## R17 Two agents on one llama.cpp server (T028's counterpart, 2026-12-18)
+`scripts/cache-bench.mjs` against T-Inkling on llama-server (TernaryNet fork, RTX 4070): conversation A shaped like
+OpenCode with the browser tools (~15K-token prefix, +1.5K per turn), B like nanobrowser's own agent (~7K, +1K per
+turn), alternating for four rounds, 8 output tokens each. The server's own timings (`cache_n`, `prompt_n`).
+
+| Server | Tokens read in rounds 2–4 | From cache | Prompt time |
+|---|---|---|---|
+| one slot, 64K, `--cache-ram` 8192 (default) | 7,632 | 75,288 | 5.4 s |
+| one slot, 64K, `--cache-ram 0` | 82,920 | 0 | 41.7 s |
+| two slots, 32K each | 7,632 | 75,288 | 5.2 s |
+
+With one slot, a request from the other conversation evicts the slot's state; the RAM prompt cache saves it and
+restores it at the next turn with no measurable cost (1.1 s per OpenCode turn either way). Entries were 1.5–3.6 GB
+each. So the default setting already does what Strata's conversation cache does; `-np 2` only adds parallelism and
+halves each agent's context. Strata itself (T028) is still to be measured on a Strata machine. Documented in
+`docs/models.md`.

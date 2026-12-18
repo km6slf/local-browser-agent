@@ -59,6 +59,25 @@ GGML_CUDA_DISABLE_GRAPHS=1 llama-server -m T-Inkling-2-Mini-Prime.gguf --mmproj 
 - **Port:** the examples use 8080, as the model's card does. Strata also defaults to 8080: run one of them on another
   port, and use that port below.
 
+### OpenCode and nanobrowser on one server
+
+When OpenCode and nanobrowser's own side panel agent use the same server, their conversations take turns. llama-server
+keeps a finished conversation's state in system RAM (its prompt cache, `--cache-ram`, 8192 MiB by default) and puts it
+back when that conversation's next request comes, so each turn reads only what is new. Measured with
+`scripts/cache-bench.mjs` (two conversations of about 15K and 7K tokens taking turns, four rounds, RTX 4070):
+
+| Server | Tokens read after the first round | Prompt time |
+|---|---|---|
+| `-np 1`, default `--cache-ram` | 7,632 (75,288 from the cache) | 5.4 s |
+| `-np 1 --cache-ram 0` | 82,920 (each turn reads the whole conversation again) | 41.7 s |
+| `-np 2` (two slots of 32K) | 7,632 | 5.2 s |
+
+- **Keep the default** (or raise `--cache-ram`): one slot of 64K with the RAM cache is as fast as two slots here, and
+  leaves OpenCode the full 64K. One cached conversation took 1.5–3.6 GB of RAM in these runs, so the default keeps two
+  or three.
+- `-np 2` helps only when both agents must run at the same moment; each then gets 32K, so declare 32768 in OpenCode.
+- Strata's conversation cache (its Monitor card) is the same idea; measuring it is left for a Strata machine.
+
 ### OpenCode
 
 Add the `tinkling` provider from [opencode-providers.json](../packages/local-browser-agent/templates/opencode-providers.json)

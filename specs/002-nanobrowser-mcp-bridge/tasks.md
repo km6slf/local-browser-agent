@@ -67,6 +67,9 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 6: US5 – One local model for both (P2)
 - [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
+  - 2026-12-18 (research R17): the llama.cpp counterpart measured with T-Inkling (`scripts/cache-bench.mjs`): the
+    default RAM prompt cache gives one 64K slot the same speed as two slots (7.6K tokens read instead of 83K over
+    three rounds); documented in `docs/models.md`. Strata on Bill's PC still to do (👤)
 - [x] T029 `doctor`: model endpoint (listed or answering, declared vs served context), `/health` images, bridge state,
   pairing, OpenCode registration and agent, Ollama's origin check for the paired extension, the panel link (2026-12-09;
   the conversation cache is measured under T028)
