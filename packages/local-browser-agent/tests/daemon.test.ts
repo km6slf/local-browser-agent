@@ -108,6 +108,15 @@ describe('/bridge auth', () => {
     ext.close();
   });
 
+  it('names its features in the welcome', async () => {
+    ctx = await setup();
+    const ext = extension(ctx);
+    await ext.opened;
+    ext.send({ type: 'hello', protocol: 1, token: ctx.token, tools: [] });
+    expect((await ext.next('welcome')).features).toEqual(['transcript', 'prompt', 'activity', 'interrupt']);
+    ext.close();
+  });
+
   it('answers the extension ping with pong', async () => {
     ctx = await setup();
     const ext = await connectedExtension(ctx);
@@ -238,6 +247,128 @@ describe('relay', () => {
     ext.close();
   });
 
+  it('gives each thread of a client its own session', async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const a = await ext.next('call');
+    c.send({ type: 'call', id: '2', tool: 'snapshot', args: {}, thread: 'ses_b' });
+    const b = await ext.next('call');
+    c.send({ type: 'call', id: '3', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const a2 = await ext.next('call');
+    expect(a.session).not.toBe(b.session);
+    expect(a2.session).toBe(a.session);
+    c.close();
+    const closed = [(await ext.next('session.close')).session, (await ext.next('session.close')).session];
+    expect(closed.sort()).toEqual([a.session, b.session].sort());
+    ext.close();
+  });
+
+  it("relays a thread's transcript to its session, and only once that session is open", async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    const entries = [{ id: 'msg_1', role: 'user', text: 'Find a mug' }];
+    c.send({ type: 'transcript', thread: 'ses_a', entries });
+    await sleep(100);
+    expect(ext.has('transcript')).toBe(false);
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    c.send({ type: 'transcript', thread: 'ses_a', entries });
+    expect(await ext.next('transcript')).toEqual({ type: 'transcript', session: call.session, entries });
+    c.close();
+    ext.close();
+  });
+
+  it('opens a thread again after the browser reconnects and asks for its whole transcript', async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    await ext.next('call');
+    const again = await connectedExtension(ctx);
+    autoSessions(again);
+    c.send({ type: 'transcript', thread: 'ses_a', entries: [{ id: 'msg_2:0', role: 'assistant', text: 'Done.' }] });
+    const open = await again.next('session.open');
+    expect(await c.next('thread.reopened')).toEqual({ type: 'thread.reopened', thread: 'ses_a' });
+    const entries = [{ id: 'msg_1', role: 'user', text: 'Find a mug' }];
+    c.send({ type: 'transcript', thread: 'ses_a', entries });
+    expect(await again.next('transcript')).toEqual({ type: 'transcript', session: open.session, entries });
+    c.close();
+    again.close();
+  });
+
+  it('routes a prompt from the side panel to the thread and its answer back', async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    ext.send({ type: 'prompt', id: 'p1', session: call.session, text: 'Use the blue one' });
+    const prompt = await c.next('prompt');
+    expect(prompt).toMatchObject({ thread: 'ses_a', text: 'Use the blue one' });
+    c.send({ type: 'prompt.result', id: prompt.id, ok: true });
+    expect(await ext.next('prompt.result')).toEqual({ type: 'prompt.result', id: 'p1', ok: true });
+    // A session the daemon does not know, and the default thread, cannot take prompts.
+    ext.send({ type: 'prompt', id: 'p2', session: 'nope', text: 'hi' });
+    expect(await ext.next('prompt.result')).toMatchObject({ id: 'p2', ok: false });
+    c.send({ type: 'call', id: '2', tool: 'snapshot', args: {} });
+    const plain = await ext.next('call');
+    ext.send({ type: 'prompt', id: 'p3', session: plain.session, text: 'hi' });
+    expect(await ext.next('prompt.result')).toMatchObject({ id: 'p3', ok: false });
+    // A prompt still waiting when the client leaves is answered as not delivered.
+    ext.send({ type: 'prompt', id: 'p4', session: call.session, text: 'still there?' });
+    await c.next('prompt');
+    c.close();
+    expect(await ext.next('prompt.result')).toMatchObject({ id: 'p4', ok: false });
+    ext.close();
+  });
+
+  it("relays a thread's turns once its session is open, sending the last state when it opens", async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    // A turn starts before its first browser call: kept, and sent when the call opens the session.
+    c.send({ type: 'activity', thread: 'ses_a', busy: true });
+    await sleep(100);
+    expect(ext.has('activity')).toBe(false);
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    expect(await ext.next('activity')).toEqual({ type: 'activity', session: call.session, busy: true });
+    c.send({ type: 'activity', thread: 'ses_a', busy: false });
+    expect(await ext.next('activity')).toEqual({ type: 'activity', session: call.session, busy: false });
+    c.close();
+    ext.close();
+  });
+
+  it('routes Stop from the side panel to the thread, and nowhere for unknown sessions', async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'ses_a' });
+    const call = await ext.next('call');
+    ext.send({ type: 'interrupt', session: 'nope' });
+    ext.send({ type: 'interrupt', session: call.session });
+    expect(await c.next('thread.interrupt')).toEqual({ type: 'thread.interrupt', thread: 'ses_a' });
+    await sleep(100);
+    expect(c.has('thread.interrupt')).toBe(false);
+    c.close();
+    ext.close();
+  });
+
   it('cancels in-flight calls when the client disconnects', async () => {
     ctx = await setup();
     const ext = await connectedExtension(ctx);
@@ -299,6 +430,23 @@ describe('relay', () => {
     expect(c.has('result')).toBe(false);
     ext.send({ type: 'result', id: call.id, ok: true, content: [{ type: 'text', text: 'ok' }], receipt: { user: 'approved' } });
     expect((await c.next('result')).ok).toBe(true);
+    c.close();
+    ext.close();
+  });
+
+  it('reports an unanswered approval as not approved, not as a slow browser', async () => {
+    ctx = await setup({ defaultDeadlineMs: 100, maxAwaitingUserMs: 300 });
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const c = client(ctx);
+    await c.opened;
+    c.send({ type: 'call', id: '1', tool: 'click', args: { target: { ref: 'a1' } } });
+    const call = await ext.next('call');
+    ext.send({ type: 'progress', id: call.id, state: 'awaiting_user', card: 'approve' });
+    const r = await c.next('result');
+    expect(r.ok).toBe(false);
+    expect(r.error.code).toBe('APPROVAL_TIMEOUT');
+    expect(await ext.next('cancel')).toEqual({ type: 'cancel', id: call.id });
     c.close();
     ext.close();
   });

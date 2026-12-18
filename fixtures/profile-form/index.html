@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scholarship Application – Department of Fictional Studies</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>
+    .site-header { background: #2d4a3e; }
+    table.form { border-collapse: collapse; margin-bottom: 1rem; }
+    table.form td { border: 1px solid #dde1e6; padding: 0.4rem 0.6rem; vertical-align: top; }
+    table.form td.q { font-weight: 600; width: 16rem; }
+    .row { display: flex; gap: 0.5rem; }
+    .note { color: #5b6470; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="/">Test Fixtures</a></header>
+  <main>
+    <h1>Scholarship Application Form 2026–27</h1>
+    <p class="note">Fictional form for testing how an agent fills an unfamiliar form from a personal profile. Field names
+      are meaningless on purpose; only the visible text says what each field is. Nothing is sent anywhere.</p>
+
+    <form id="app" onsubmit="return false">
+      <h2>Part A: Applicant</h2>
+      <table class="form">
+        <tr><td class="q">1. Applicant's name</td>
+          <td class="row">
+            <input name="field_01" placeholder="First" aria-label="First">
+            <input name="field_02" placeholder="Middle" aria-label="Middle">
+            <input name="field_03" placeholder="Surname" aria-label="Surname">
+          </td></tr>
+        <tr><td class="q">2. Date of birth</td>
+          <td class="row">
+            <select name="field_04" aria-label="Day"><option value="">DD</option></select>
+            <select name="field_05" aria-label="Month"><option value="">MM</option></select>
+            <input name="field_06" placeholder="YYYY" aria-label="Year" size="5">
+          </td></tr>
+        <tr><td class="q">3. Sex</td>
+          <td>
+            <label><input type="radio" name="field_07" value="M"> M</label>
+            <label><input type="radio" name="field_07" value="F"> F</label>
+            <label><input type="radio" name="field_07" value="T"> Other</label>
+          </td></tr>
+      </table>
+
+      <h2>Part B: Family particulars</h2>
+      <table class="form">
+        <tr><td class="q">4. Name of Father</td><td><input name="field_23"></td></tr>
+        <tr><td class="q">5. Mother's Full Name</td><td><input name="field_24"></td></tr>
+        <tr><td class="q">6. Guardian (if other than parents)</td><td><input name="field_25"></td></tr>
+        <tr><td class="q">7. Annual family income (₹)</td><td><input name="field_26" inputmode="numeric"></td></tr>
+      </table>
+
+      <h2>Part C: Permanent address</h2>
+      <table class="form">
+        <tr><td class="q">8. Village / Town</td><td><input name="field_31"></td></tr>
+        <tr><td class="q">9. Post Office</td><td><input name="field_32"></td></tr>
+        <tr><td class="q">10. Police Station</td><td><input name="field_33"></td></tr>
+        <tr><td class="q">11. District</td><td><input name="field_34"></td></tr>
+        <tr><td class="q">12. State</td>
+          <td><select name="field_35">
+            <option value="">-- Select --</option>
+            <option value="BR">Bihar</option>
+            <option value="JH">Jharkhand</option>
+            <option value="OD">Odisha</option>
+            <option value="WB">West Bengal</option>
+          </select></td></tr>
+        <tr><td class="q">13. PIN</td><td><input name="field_36" inputmode="numeric" maxlength="6"></td></tr>
+      </table>
+
+      <h2>Part D: Identification</h2>
+      <table class="form">
+        <tr><td class="q">14. PAN</td><td><input name="field_41"></td></tr>
+        <tr><td class="q">15. Bank account no. (for the scholarship)</td><td><input name="field_42"></td></tr>
+      </table>
+
+      <p><label><input type="checkbox" name="field_50"> I declare that the particulars given above are true.</label></p>
+      <button type="submit" id="submit">Submit application</button>
+      <p id="result" hidden>Application submitted.</p>
+    </form>
+  </main>
+  <script>
+    var day = document.querySelector('[name=field_04]');
+    for (var d = 1; d <= 31; d++) day.add(new Option(String(d).padStart(2, '0'), String(d)));
+    var month = document.querySelector('[name=field_05]');
+    ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].forEach(function (m, i) {
+      month.add(new Option(m, String(i + 1)));
+    });
+    document.getElementById('app').addEventListener('submit', function () {
+      document.getElementById('result').hidden = false;
+      window.__submitted = true;
+    });
+  </script>
+</body>
+</html>

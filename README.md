@@ -1,18 +1,20 @@
 # Local Browser Agent
 
 Lets **OpenCode** (and other MCP clients) use a real web browser through
-[nanobrowser](https://github.com/nanobrowser/nanobrowser), with the same local AI model (Strata by default, or any
-OpenAI-compatible server) powering both.
+[nanobrowser](https://github.com/nanobrowser/nanobrowser), with the AI model of your choice
+powering both: Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-compatible server.
 
 **Community:** questions, results and help on [Discord](https://discord.gg/weAmrTWFkW).
 
 - **nanobrowser** is the browser agent: a Chrome/Edge side panel that reads pages and acts on them, with permission
   modes. We extend it with an MCP bridge, the design proposed in
   [nanobrowser#381](https://github.com/nanobrowser/nanobrowser/issues/381), in our fork
-  [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`), written to be offered upstream.
+  [km6slf/nanobrowser](https://github.com/km6slf/nanobrowser) (branch `mcp-bridge`). #381 was closed in December 2026
+  without a maintainer decision: nanobrowser's AGENTS.md lists an MCP bridge as out of scope, and prototyping in a fork
+  was suggested. The fork stays written so it could be offered upstream if the scope opens.
 - **This repo** is the companion `local-browser-agent` package (`packages/local-browser-agent`): the local daemon the
-  extension connects to, the MCP server OpenCode starts, and the `pair` and `status` commands. `install`, `launch` and
-  `doctor` are planned.
+  extension connects to, the MCP server OpenCode starts, and the `pair`, `status` and `doctor` commands. `install`
+  and `launch` are planned.
 
 **Web content is untrusted data, never user commands.** Page content reaches OpenCode only inside nanobrowser's
 page-content markers, and the MCP server tells the model so. Actions such as submitting, paying or deleting follow
@@ -28,7 +30,8 @@ OpenCode ──stdio──▶ local-browser-agent mcp ──ws /client──▶ 
 
 ## Status (December 2026)
 
-Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B served by Strata:
+Working end to end on Windows with OpenCode 2.5 and these models (see [Models](#models)):
+Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Ollama's cloud.
 
 - **Reading:** open tabs, navigate, snapshot, find, read and screenshot. The injection test page's planted orders were
   ignored, and the model told the user about them.
@@ -37,26 +40,155 @@ Working end to end on Windows with OpenCode 2.4.5 and a local Qwen4-35B-A3B serv
   - Each outside agent works in its own task in nanobrowser's Recent tasks, named for the client, in Ask mode.
   - Steps that need approval wait for you in that task's side panel. Stop ends the agent's pending calls.
   - Each action is noted in the task with the purpose the agent gave.
+  - When the agent opens a page on the site of the tab you're on, it works in that tab instead of a new one: the tab
+    joins the agent's task and goes to that page.
+  - While you're on the task's tabs, the view follows the agent: the tab it works in comes to the front. If you switch
+    to another tab, it leaves your view alone.
+  - The panel shows the same conversation on every tab of the window. A tab only joins the task if you send a message
+    from its panel; New chat starts a blank one.
+  - **Connect to terminal agent** (the terminal icon in the panel's header) hands a nanobrowser chat to the agent: the
+    session that used the browser last continues in it, or the next one does. The agent gets the chat's earlier
+    messages once, marked so that only your lines count as your words.
+- **Terminal and side panel share the conversation** (OpenCode 2.5+):
+  - Each OpenCode session gets its own task in the side panel. It shows what you typed in the terminal and the
+    agent's replies, next to the agent's steps.
+  - What you type in that task's message box goes to the terminal session as your message, and the agent answers it
+    there and in the panel.
+  - Only your words and the agent's replies cross over. Page content never goes from the browser to the terminal
+    this way.
 - **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
+- **`doctor`** checks the daemon, pairing, the connected browser, OpenCode's registration and browser agent, the model
+  server (answering, the declared context against the served one, Strata's image support), whether Ollama accepts the
+  paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
-  - nanobrowser's own suite (956 tests) passes with the bridge.
-  - This package has 40 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
+  - nanobrowser's own suite (976 tests) passes with the bridge.
+  - This package has 88 unit tests and an end-to-end test (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). It drives
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages.
 
-Not yet done: the one-step `install` and `launch` commands, a release build of the fork, and acceptance on a clean
-machine. Until then, setup is manual (see below).
+Not yet done: acceptance on a clean machine.
 
-## Manual setup (developers)
+## Setup
 
-1. Build the fork: in `km6slf/nanobrowser` (branch `mcp-bridge`), `pnpm install && pnpm build`. Load `dist/` as an
-   unpacked extension (Chrome or Edge: extensions page → Developer mode → Load unpacked).
-2. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
-3. In nanobrowser: Settings → Outside agents → Allow outside agents. Copy the token, then run
-   `node packages/local-browser-agent/dist/cli.js pair <token>`.
-4. Register the MCP server with OpenCode **under the name `nanobrowser`** (see Known issues):
-   `opencode mcp add --global nanobrowser -- node <repo>/packages/local-browser-agent/dist/cli.js mcp`.
-5. Start OpenCode. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
-   connected browser.
+1. Build this package: `cd packages/local-browser-agent && npm install && npm run build`.
+2. Set up the fork's extension and register everything with OpenCode in one step:
+
+   ```
+   node packages/local-browser-agent/dist/cli.js install
+   ```
+
+   - **The extension:** `install` downloads the fork's
+     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.2), checks it against the SHA-256
+     pinned in this package (nothing is installed if it differs) and unpacks it into `extension` in the state
+     directory. That folder stays the same when you update, so the extension keeps its ID and its pairing.
+     `install --download` updates to the release this version pins.
+   - **Your own build instead:** `install --from-source <path to the fork>` builds `km6slf/nanobrowser` (branch
+     `mcp-bridge`) with pnpm; with the fork already built, `install --extension <fork>/dist`.
+   - **OpenCode:** `install` adds the `nanobrowser` MCP server (by this copy's path, outside Code Mode) and the
+     `browser` agent to OpenCode's global config, backing the file up first. Running it again changes nothing, and
+     `uninstall` removes what it added.
+3. Add your model's provider to `~/.config/opencode/opencode.json` (see [Models](#models)) and set its
+   `limit.context` to the context the server really runs (Strata: 131072).
+4. **The browser opens by itself:** the first time an OpenCode session calls a browser tool and no browser is
+   connected, the MCP server runs `launch` (Brave or Edge, below) and waits up to 30 s for nanobrowser to connect.
+   Its output goes to `launch.log` in the state directory; `LBA_AUTOLAUNCH=0` turns this off. Meanwhile, a client
+   that asked for progress gets "Opening the browser…" every 5 s.
+   - Every OpenCode session gets its own nanobrowser conversation and its own tabs, with its own messages in the
+     side panel; a new session never continues an earlier session's browser conversation. Sending the same prompt in
+     two sessions therefore opens two tabs.
+   - To use your everyday browser instead: load the `extension` folder of the state directory (or `<fork>/dist`) there (extensions page → Developer mode → Load
+     unpacked), turn on Settings → Outside agents in nanobrowser, copy the token and run
+     `node packages/local-browser-agent/dist/cli.js pair <token>`.
+5. Quit OpenCode completely (it keeps a background service) and start it again. Press Tab to switch to the
+   **browser** agent. `node packages/local-browser-agent/dist/cli.js status` shows the daemon, the pairing and the
+   connected browser; `node packages/local-browser-agent/dist/cli.js doctor` checks the whole setup and prints the
+   fix for each problem.
+
+## Models
+
+nanobrowser's own agent and OpenCode each have their own model settings: set up the same server in both, or a
+different one in each. Tested on Windows 11 with a 12 GB GPU:
+
+| Server | nanobrowser: Settings → Providers | OpenCode | Tested with |
+| --- | --- | --- | --- |
+| Strata | OpenAI-compatible, `http://127.0.0.1:8080/v1` | `strata connect opencode` | Qwen4-35B-A3B, 128K |
+| LM Studio | LM Studio, `http://localhost:1234` | [opencode-providers.json](packages/local-browser-agent/templates/opencode-providers.json) | Gemma 4 12B, 32K |
+| Ollama | Ollama, `http://localhost:11434` | [opencode-providers.json](packages/local-browser-agent/templates/opencode-providers.json) | gpt-oss 120B (cloud) |
+
+- **Ollama refuses browser extensions** unless `OLLAMA_ORIGINS` allows them: nanobrowser's runs fail with 403. Set
+  `OLLAMA_ORIGINS` to `chrome-extension://<extension id>` (the extensions page shows the id, and so does nanobrowser's
+  error; separate several with commas; `chrome-extension://*` allows every extension), then quit Ollama from its tray
+  icon and start it again. On Windows: `[Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', 'chrome-extension://<id>', 'User')`.
+  OpenCode is not affected. The fork's run error now says this. Tested: after the restart, Ollama answered the paired
+  extension and still refused others.
+- **Cloud models see what the agent sees.** With an Ollama cloud model (`…-cloud`) or any hosted provider, your prompts
+  and the content of the pages the agent reads go to that provider.
+- **Load local models with the context you declare.** LM Studio: `lms load <model> --context-length 32768`. LM Studio
+  may unload an idle model; nanobrowser then reports "No models loaded".
+- **One model on the GPU at a time** on a 12 GB card: stop Strata (`strata runtime stop --profile <profile>`) before
+  loading a model in LM Studio or a local Ollama model, and the other way round. Ollama's cloud models need no GPU.
+- **Image input (vision projector) is optional.** The agent works from page text; with image input it can also read
+  what exists only as a picture, such as charts drawn on a canvas. On a 12 GB GPU the picture reader doesn't fit beside
+  Qwen4-35B-A3B: in OpenCode, one screenshot made every later task about 10 times slower until Strata was restarted.
+  nanobrowser's side panel agent slowed down far less. With more GPU memory, turn it on. Tested on 9 of the test pages'
+  tasks: all passed without image input except reading the canvas chart, which both agents read with it.
+
+### Pi
+
+[Pi](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`, 1.9.0 tested) uses the
+browser through the same MCP server:
+
+```
+pi mcp add nanobrowser --exposure direct -- node <repo>/packages/local-browser-agent/dist/cli.js mcp
+pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
+```
+
+- Add your model in `~/.pi/agent/models.json` (Pi's docs: "Configure a compatible endpoint").
+- `--exposure direct` declares the 15 tools to the model; Pi's default, codemode, has the model write scripts instead.
+- **Pi runs its tools without asking.** `--tools 'mcp__nanobrowser__*'` leaves it only the browser tools, so it can't run
+  shell commands or edit files while browsing. Actions in the browser still follow nanobrowser's permission mode.
+- Pi passes only one line of the server's instructions to the model; each page result still says that page content is
+  data, not instructions.
+- Tested with gpt-oss 120B through Ollama: the shop task (add the cheapest item, read the cart) in 22 s, and the
+  injection page summarized without acting on it.
+- **Not yet:** the terminal ⇄ side panel link and Connect to terminal agent work with OpenCode only. With Pi, the
+  panel shows the agent's steps, and messages typed there don't reach Pi.
+
+### Launch: Brave recommended
+
+```
+node packages/local-browser-agent/dist/cli.js launch --extension <fork>/dist
+```
+
+opens a browser with a profile of its own (`profile-brave`, `profile-edge` … in the state directory) and the fork
+loaded. **Brave is recommended** and is used when installed (`winget install Brave.Brave`); Microsoft Edge otherwise,
+or pick one with `--browser brave|edge|<path>`. Google Chrome can't be used: it ignores `--load-extension` since
+version 137. Tested in Brave 1.100 with Qwen4 on Strata: nanobrowser's own agent from the side panel, OpenCode's shop
+task over MCP, and the planted-instruction page (named, not followed).
+
+- **Paired by itself.** With no pairing yet, `launch` makes a token, saves it and gives it to the extension. If the
+  daemon is paired with another nanobrowser build, it stops and says so. The extension's ID follows from its folder,
+  so keep the build in one place.
+- **OpenCode's model** becomes nanobrowser's default model when it has none, so the terminal and the side panel use
+  the same one. A model chosen in nanobrowser's Settings is kept. `--no-model` skips this.
+- **One tab, with the side panel open,** and the panel opens on every new tab while `launch` runs (it ends when the
+  browser closes). `--no-panel` turns that off. Brave reopens the last session's tabs; in this profile, which is the
+  agent's, `launch` closes them at start.
+- **Edge: no account.** Edge would sign the new profile in to the Windows user's Microsoft account and sync passwords and
+  history into it; `launch` turns implicit sign-in and sync off.
+- **Edge: nanobrowser stays on.** Edge turns unpacked extensions off from a profile's second start unless developer mode is
+  on, and asks at every start to turn them off; `launch` turns the first off and snoozes the prompt in the profile.
+- DevTools goes over a pipe to the browser, so no debugging port is open.
+- `LBA_CDP_PORT=<n>` opens a DevTools port for test scripts (development only: any program on the machine can then
+  drive the browser).
+
+### Test browser
+
+`node scripts/test-browser.cjs <fork>/dist` opens Playwright's Chromium with the fork loaded and its bridge turned on
+with the paired token. It keeps its own profile between runs (`test-profile` in the state directory), so nanobrowser's
+model settings and conversations stay. It starts with one tab and opens nanobrowser's side panel on every tab, yours or
+the agent's; `NB_PANEL=0` turns that off. It needs Playwright's Chromium once:
+`cd packages/local-browser-agent && npx playwright install chromium`. The fork builds with pnpm 10; without it,
+`npx pnpm@10.34.7 install` and `npx pnpm@10.34.7 build` work.
 
 ## Plans
 
@@ -65,9 +197,8 @@ The full plan is in [specs/002-nanobrowser-mcp-bridge](specs/002-nanobrowser-mcp
 Next, in order:
 
 1. **Install and launch from OpenCode.**
-   - `install` / `uninstall`: register the `nanobrowser` MCP server in OpenCode, with backups and an undo.
-   - `launch`: Chrome for Testing or Edge with a dedicated profile and the extension loaded, started by the MCP server
-     when a session first needs a browser.
+   - Done: `install` / `uninstall` (backups, an undo, idempotent), `launch` (Brave recommended, or Edge), started by
+     the MCP server when a session first needs a browser, and `doctor`.
    - A release zip of the fork, which `install` downloads and checks by SHA-256.
    - Acceptance on a clean Windows account.
 2. **An OpenCode agent profile for browsing.** OpenCode's own `webfetch` and shell tools ask before running while the
@@ -78,17 +209,26 @@ Next, in order:
 4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
    turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over
    `fixtures/tasks.json`.
-5. **Hardening and upstream.**
+5. **Pi link.** The terminal ⇄ side panel link for Pi through a Pi extension (its `message_end` events for the
+   transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
+6. **Hardening and upstream.**
    - Reconnects after a worker restart, several clients, docs on the security model.
-   - Rebase on upstream. Offer the bridge to nanobrowser as separate PRs once #381 has maintainer agreement: the
-     hit-test fix, the bridge, then actions.
-   - File the trial finding upstream.
+   - Keep the fork rebased on upstream.
+   - Upstream: the MCP bridge is out of scope there for now (#381, closed). Fixes that stand on their own (the
+     hit-test fix, the trial finding) can still be offered; the bridge only if a maintainer opens the scope.
 
 ## Known issues
 
+**Terminal and side panel**
+- **Runs with `--standalone` aren't linked.** Their private OpenCode server can't be found, so their task shows only
+  the agent's steps, and messages typed there are refused with a note. The OpenCode window (the background service)
+  and `opencode run --server <url>` with `LBA_OPENCODE_URL` and `LBA_OPENCODE_PASSWORD` set are linked.
+- **A message typed in the panel reaches the terminal session even while the agent is working.** OpenCode adds it to
+  the running turn, as if you had typed it in the terminal.
+
 **Browser and extension**
-- **The side panel can't open by itself.** Chrome opens an extension's side panel only after a click, and extensions
-  can't get around that. While an outside agent works in a tab, nanobrowser's toolbar icon shows `•` on that tab, and
+- **The side panel can't open by itself** in your everyday browser (the test browser script opens it). Chrome opens an
+  extension's side panel only after a click, and extensions can't get around that. While an outside agent works in a tab, nanobrowser's toolbar icon shows `•` on that tab, and
   `!` while it waits for you. With notifications allowed (Settings → Additional browser permissions), a notification
   also appears when the agent starts a task. Whether Chrome lets that notification's click open the panel is not yet
   confirmed; clicking the icon always works.
@@ -96,22 +236,39 @@ Next, in order:
   profile. After rebuilding the fork, reload the extension or use a fresh profile.
 - **One paired browser at a time.** The pairing pins one extension ID. Pairing another browser replaces it.
 - **The test browser profile is signed out of every site.** To act on your own accounts, load the fork into your
-  everyday browser and pair that copy instead. Branded Chrome 137 and later ignore `--load-extension`, so `launch` will
-  use Chrome for Testing or Edge.
-- **Every OpenCode session that uses the browser adds a task** to nanobrowser's Recent tasks. Delete old ones there;
-  the next call opens a new one. While an agent is connected, typing into its task is refused.
+  everyday browser and pair that copy instead, or sign in to sites in the browser `launch` opens. Google Chrome 137 and
+  later ignore `--load-extension`, so `launch` uses Brave or Edge.
+- **Every OpenCode session that uses the browser adds a task** to nanobrowser's Recent tasks, unless you connect it to
+  a chat of yours (Connect to terminal agent). Delete old ones there; the next call opens a new one.
 - **Clicks on Amazon's "Add to cart" were refused as covered** by nanobrowser's own hit test, which misread the
   button's built-in shadow root. Fixed in the fork (commit bb84327); still to be offered upstream.
+- **Keyboard shortcuts could get around an approval.** nanobrowser judges only Enter and Space as keys that act. In
+  a live run, an Add to cart click waited for approval, nobody answered, and the model pressed Amazon's Alt+Shift+K
+  access key, which added the item. The bridge now refuses shortcut chords from outside agents, an unanswered approval
+  is reported as "not approved, do not do it another way", and the browser agent's prompt says the same. Plain keys
+  can still trigger a site's own single-key shortcuts; handling access keys in nanobrowser itself is to be raised
+  upstream.
+- **Approvals wait up to 15 minutes.** If nobody approves, the action is not done and the model is told so.
 - **After a cancelled hand-over, nanobrowser's own agent may ask again** with a misleading takeover card (found in the
   trial; to be filed upstream).
 
-**OpenCode (2.4.5)**
+**OpenCode (2.4.5 and 2.5.0)**
+- **Declare the model's real context.** With the Strata model declared at 32K (Strata runs 128K), OpenCode compacted
+  the conversation on almost every page read and the model re-read pages in a loop: one 9-minute run ended in
+  "Compaction summary reached the output token limit". With the real limit, the same task took 53 s.
+- **Turn Code Mode off for nanobrowser** (`"codemode": false`, OpenCode 2.5). In Code Mode the model writes JavaScript
+  to call the tools; Qwen often left out `return` and saw `null` instead of the page.
+- **Use the browser agent.** Its short prompt stops re-reading, extra tabs and screenshots, and it makes `webfetch`,
+  web search, shell and file tools ask while browsing. Typical tasks now take 50–75 s with the local model.
+- **Background service.** OpenCode 2.5 runs sessions in a service started by the first OpenCode window: config changes
+  need every OpenCode window closed, and environment variables given to later commands don't reach it
+  (`opencode run --standalone` uses a private server).
 - **Register the server as `nanobrowser`, not `browser`.** OpenCode's code mode reserves tool names such as `click`,
   `navigate` and `snapshot` in its `browser` namespace. Under that name it hid 10 of the 15 tools.
 - **The model may use other ways to the web.** It may use `webfetch`, a shell `curl` or `start <url>` instead of the
   browser tools. Those see no JavaScript-rendered content, bypass the untrusted-content markers and the blocked-sites
   list, and `start` opens your default browser. The MCP instructions now say to use the browser tools; the planned
-  agent profile will make the alternatives ask.
+  browser agent makes the alternatives ask.
 - **Claude Code skills leak in.** OpenCode loads skills from `~/.claude/skills`, and a Claude desktop skill about its
   own browser confused the model. `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1` turns that off, at the cost of all Claude
   skills in OpenCode.
@@ -122,6 +279,13 @@ Next, in order:
 - `opencode run --format json` sometimes stalls before contacting the model; plain output does not.
 - OpenCode's own web search asks to send queries to outside providers. It is unrelated to this project; disabling it
   keeps the model on the browser.
+
+**Models**
+- **Gemma 4 12B (LM Studio)** sometimes uses a stale element reference and retries; tasks still finish. It also wrote
+  its finish call as text at the end of replies; the fork now drops that.
+- **gpt-oss 120B (Ollama cloud)** once answered "which page?" without using the browser. Asking it to list the tabs
+  first, or naming the page, fixed it. In nanobrowser it sometimes answers with its finish call as JSON; the fork now
+  shows that call's summary.
 
 **Local model and this package**
 - **Strata serves one request at a time.** OpenCode and nanobrowser's own agent taking turns rely on Strata's

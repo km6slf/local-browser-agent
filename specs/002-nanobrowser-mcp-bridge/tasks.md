@@ -31,8 +31,20 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 4: US2 – Install and launch from OpenCode (P1)
 - [ ] T018 `launch`: Chrome for Testing (download on first use) or `--browser edge`, dedicated profile, `--load-extension`; MCP server auto-launches on first call and waits for the connection (bounded)
-- [ ] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
-- [ ] T020 `install` / `uninstall`: `opencode mcp add --global nanobrowser -- npx -y local-browser-agent mcp`, backups, install record, idempotent, prints the pairing step and undo
+  - [x] `launch` with Edge (2026-12-09): own profile, pairs itself, OpenCode's model, side panel on every tab, DevTools
+    over a pipe; Edge's implicit sign-in and sync off, unpacked extensions kept on, the developer-mode prompt snoozed
+  - [x] Brave, the recommended browser and the default when installed (2026-12-09): panel agent, OpenCode shop task and
+    the injection page pass with Qwen4 on Strata; restored tabs closed at start. Google Chrome refuses (137+)
+  - [x] The MCP server runs `launch` when a tool is called with no browser connected (not on listing tools), waits
+    30 s, at most one launch a minute, `launch.log`, `LBA_AUTOLAUNCH=0` (2026-12-09)
+  - [ ] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge)
+- [x] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
+  (2026-12-11): release `v0.3.0-mcp.1` (mcp-bridge be71cdc, pre-release; `v0.3.0-mcp.2` from 88bad38 on 2026-12-12 adds the hand-over and status fixes); unpacked into `<state>/extension`, so the
+  extension ID survives updates; `install --download` updates; entries outside the folder are refused
+- [x] T020 `install` / `uninstall`: backups, install record, idempotent, prints the next steps and undo (2026-12-09).
+  Writes the config itself rather than `opencode mcp add`, to register the server by this copy's path (the package is
+  not on npm, so `npx local-browser-agent` would fetch whatever has that name) with `codemode: false`, and to add the
+  `browser` agent; `--extension <dir>` or `--from-source <fork>`; the release download since T019
 - [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
 - [x] T022 `status` command (2026-12-08)
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)
@@ -45,14 +57,24 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 
 ## Phase 6: US5 – One local model for both (P2)
 - [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
-- [ ] T029 `doctor`: model endpoint, `/health` images, conversation cache, bridge state, pairing
+- [x] T029 `doctor`: model endpoint (listed or answering, declared vs served context), `/health` images, bridge state,
+  pairing, OpenCode registration and agent, Ollama's origin check for the paired extension, the panel link (2026-12-09;
+  the conversation cache is measured under T028)
 - [ ] T030 Live suite: 001 `fixtures/tasks.json` through OpenCode + bridge + Strata (SC-007)
 
 ## Phase 7: US6 – Hardening and upstream (P3)
 - [ ] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors
+- [x] T036 Terminal ⇄ side panel: one conversation per OpenCode session, its messages shown in the side panel, and
+  messages typed there sent to the terminal session (contracts/bridge-protocol.md, mcp-server.md)
+- [ ] T037 Pi link: a Pi extension that sends the session's messages as the transcript (`message_end`) and takes
+  messages typed in the side panel (`pi.sendUserMessage()`); the package's OpenCode link becomes one client of a
+  client-neutral link. Pi already works over MCP without it (README → Pi), tested with Pi 1.9.0
 - [ ] T032 Docs: user guide, OpenCode setup, security model
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
-- [ ] T034 👤 Open the upstream PRs in the order of research R9, once #381 has maintainer agreement
+- [ ] T034 👤 Upstream PRs (research R9). On hold for the bridge: #381 was closed on 2026-12-09 by its author, not a
+  maintainer, because nanobrowser's AGENTS.md lists an MCP bridge as out of scope ("prototyping in your own fork … is
+  the best path"; the hardening list was called "the right starting point"). Stand-alone fixes (hit-test, T035) can
+  still be offered; the bridge only if a maintainer opens the scope
 - [ ] T035 👤 File the trial finding (re-asking after a cancelled hand-over) upstream
 
 ## Dependencies

@@ -9,6 +9,7 @@ import { fileLogger, maskArgs, type Logger } from '../log.js';
 import {
   CLOSE,
   ClientFrameSchema,
+  FEATURES,
   ExtensionFrameSchema,
   FORBIDDEN_TOOLS,
   HelloSchema,
@@ -18,6 +19,7 @@ import {
   parseJson,
   type ClientResult,
   type ToolSpec,
+  type TranscriptEntry,
 } from '../protocol.js';
 
 export interface DaemonOptions {
@@ -54,15 +56,38 @@ interface Bridge {
   pingTimer?: NodeJS.Timeout;
 }
 
-interface ClientConn {
-  ws: WebSocket;
+/** One of a client's conversations (an OpenCode session): its own session in the extension. */
+interface Thread {
+  key: string;
   sessionId: string;
-  clientName: string;
+  client: ClientConn;
   sessionOpenOn: Bridge | null;
   opening: { bridge: Bridge; promise: Promise<void> } | null;
+  /** Whether the thread's terminal works on a turn, as its client last said; sent again when the session opens. */
+  busy?: boolean;
+}
+
+interface ClientConn {
+  ws: WebSocket;
+  /** Session ID of the default thread, for log lines about the connection. */
+  sessionId: string;
+  clientName: string;
+  /** By thread key; '' is the thread of calls that name none. */
+  threads: Map<string, Thread>;
   calls: Map<string, PendingCall>;
   closed: boolean;
 }
+
+interface PendingPrompt {
+  /** The extension's id for the prompt; the client sees only the daemon's. */
+  id: string;
+  bridge: Bridge;
+  client: ClientConn;
+  timer: NodeJS.Timeout;
+}
+
+/** How long a prompt from the side panel waits for the client to say whether the terminal took it. */
+const PROMPT_REPLY_MS = 15_000;
 
 interface PendingCall {
   extId: string;
@@ -111,7 +136,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
   const clients = new Set<ClientConn>();
   const pending = new Map<string, PendingCall>();
   const sessionWaiters = new Map<string, { resolve: () => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  /** Every thread by its extension session ID, for prompts from the side panel. */
+  const threadsBySession = new Map<string, Thread>();
+  const prompts = new Map<string, PendingPrompt>();
   let callSeq = 0;
+  let promptSeq = 0;
 
   const http = createServer((_req, res) => {
     res.writeHead(426, { 'Content-Type': 'text/plain' });
@@ -258,7 +287,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       send(ws, { type: 'ping' });
     }, pingIntervalMs);
     bridge = b;
-    send(ws, { type: 'welcome', protocol: PROTOCOL });
+    send(ws, { type: 'welcome', protocol: PROTOCOL, features: [...FEATURES] });
     log.log('info', 'extension connected', {
       extensionId,
       browser: h.browser,
@@ -313,7 +342,61 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         finish(pc, r);
         return;
       }
+      case 'prompt':
+        return forwardPrompt(b, f.id, f.session, f.text);
+      case 'interrupt':
+        return forwardInterrupt(b, f.session);
     }
+  }
+
+  /** Stop in the side panel: the thread's client ends the terminal agent's current turn. */
+  function forwardInterrupt(b: Bridge, session: string): void {
+    const t = threadsBySession.get(session);
+    if (!t || t.client.closed || t.sessionOpenOn !== b || !t.key) return;
+    log.log('info', 'stop from the side panel', { session });
+    send(t.client.ws, { type: 'thread.interrupt', thread: t.key });
+  }
+
+  /**
+   * A thread's terminal started or finished a turn. It goes to the extension once the thread's session is open there;
+   * the last state is kept and sent when it opens, since a turn's first browser call opens it mid-turn.
+   */
+  function forwardActivity(c: ClientConn, key: string, busy: boolean): void {
+    // It can arrive just before the thread's first call does.
+    const t = threadOf(c, key);
+    t.busy = busy;
+    const b = bridge;
+    if (b && t.sessionOpenOn === b) send(b.ws, { type: 'activity', session: t.sessionId, busy });
+  }
+
+  /**
+   * The user typed a message in a thread's conversation in the side panel: it goes to the client that owns the
+   * thread, which hands it to the terminal agent. The extension hears back whether it arrived.
+   */
+  function forwardPrompt(b: Bridge, id: string, session: string, text: string): void {
+    const answer = (ok: boolean, message?: string) =>
+      send(b.ws, { type: 'prompt.result', id, ok, ...(message ? { message } : {}) });
+    const t = threadsBySession.get(session);
+    if (!t || t.client.closed || t.sessionOpenOn !== b) {
+      return answer(false, 'The terminal agent of this task is no longer connected.');
+    }
+    if (!t.key) return answer(false, 'This terminal agent cannot take messages from the browser.');
+    const key = `p${++promptSeq}`;
+    const timer = setTimeout(() => {
+      prompts.delete(key);
+      answer(false, 'The terminal agent did not answer.');
+    }, PROMPT_REPLY_MS);
+    prompts.set(key, { id, bridge: b, client: t.client, timer });
+    log.log('info', 'prompt from the side panel', { session, chars: text.length });
+    send(t.client.ws, { type: 'prompt', id: key, thread: t.key, text });
+  }
+
+  function answerPrompt(c: ClientConn, key: string, ok: boolean, message?: string): void {
+    const p = prompts.get(key);
+    if (!p || p.client !== c) return;
+    clearTimeout(p.timer);
+    prompts.delete(key);
+    send(p.bridge.ws, { type: 'prompt.result', id: p.id, ok, ...(message ? { message } : {}) });
   }
 
   function detachBridge(b: Bridge, reason: string): void {
@@ -332,8 +415,15 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       }
     }
     for (const c of clients) {
-      if (c.sessionOpenOn === b) c.sessionOpenOn = null;
-      if (c.opening?.bridge === b) c.opening = null;
+      for (const t of c.threads.values()) {
+        if (t.sessionOpenOn === b) t.sessionOpenOn = null;
+        if (t.opening?.bridge === b) t.opening = null;
+      }
+    }
+    for (const [key, p] of prompts) {
+      if (p.bridge !== b) continue;
+      clearTimeout(p.timer);
+      prompts.delete(key);
     }
     for (const [id, w] of sessionWaiters) {
       clearTimeout(w.timer);
@@ -354,8 +444,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       ws,
       sessionId: randomUUID(),
       clientName: 'mcp',
-      sessionOpenOn: null,
-      opening: null,
+      threads: new Map(),
       calls: new Map(),
       closed: false,
     };
@@ -379,9 +468,45 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
           tools: bridge ? bridge.tools : [],
         });
       }
+      if (f.type === 'transcript') return forwardTranscript(c, f.thread, f.entries);
+      if (f.type === 'activity') return forwardActivity(c, f.thread, f.busy);
+      if (f.type === 'prompt.result') return answerPrompt(c, f.id, f.ok, f.message);
       if (f.client && c.clientName === 'mcp') c.clientName = f.client;
-      void handleCall(c, f.id, f.tool, f.args);
+      void handleCall(c, f.id, f.tool, f.args, f.thread ?? '');
     });
+  }
+
+  /** The thread's or a new one's state: the default thread keeps the connection's session ID. */
+  function threadOf(c: ClientConn, key: string): Thread {
+    let t = c.threads.get(key);
+    if (!t) {
+      t = { key, sessionId: key ? randomUUID() : c.sessionId, client: c, sessionOpenOn: null, opening: null };
+      c.threads.set(key, t);
+      threadsBySession.set(t.sessionId, t);
+    }
+    return t;
+  }
+
+  /**
+   * A thread's messages go to its conversation. A thread whose session is not open in this browser connection (the
+   * browser restarted since its last call) gets it opened again, and its client is asked to send the whole
+   * conversation, since the new one starts empty.
+   */
+  function forwardTranscript(c: ClientConn, key: string, entries: TranscriptEntry[]): void {
+    const t = c.threads.get(key);
+    const b = bridge;
+    if (!t || !b || entries.length === 0) return;
+    if (t.sessionOpenOn !== b) {
+      ensureSession(t, b).then(
+        () => {
+          if (bridge === b && !c.closed) send(c.ws, { type: 'thread.reopened', thread: key });
+        },
+        (e: unknown) => log.log('info', 'transcript dropped: the session did not open', { error: (e as Error).message }),
+      );
+      return;
+    }
+    log.log('info', 'transcript', { session: t.sessionId, entries: entries.length });
+    send(b.ws, { type: 'transcript', session: t.sessionId, entries });
   }
 
   function onClientClose(c: ClientConn): void {
@@ -394,8 +519,17 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       send(pc.bridge.ws, { type: 'cancel', id: pc.extId });
       log.log('info', 'call cancelled: client went away', { id: pc.extId, tool: pc.tool });
     }
-    if (bridge && (c.sessionOpenOn === bridge || c.opening?.bridge === bridge)) {
-      send(bridge.ws, { type: 'session.close', session: c.sessionId });
+    for (const t of c.threads.values()) {
+      threadsBySession.delete(t.sessionId);
+      if (bridge && (t.sessionOpenOn === bridge || t.opening?.bridge === bridge)) {
+        send(bridge.ws, { type: 'session.close', session: t.sessionId });
+      }
+    }
+    for (const [key, p] of prompts) {
+      if (p.client !== c) continue;
+      clearTimeout(p.timer);
+      prompts.delete(key);
+      send(p.bridge.ws, { type: 'prompt.result', id: p.id, ok: false, message: 'The terminal agent left.' });
     }
     log.log('info', 'client disconnected', { session: c.sessionId });
   }
@@ -404,31 +538,38 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     send(c.ws, { type: 'result', id, ok: false, error: { code, message } } satisfies ClientResult);
   }
 
-  function ensureSession(c: ClientConn, b: Bridge): Promise<void> {
-    if (c.sessionOpenOn === b) return Promise.resolve();
-    if (c.opening?.bridge === b) return c.opening.promise;
+  function ensureSession(t: Thread, b: Bridge): Promise<void> {
+    if (t.sessionOpenOn === b) return Promise.resolve();
+    if (t.opening?.bridge === b) return t.opening.promise;
     const promise = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
-        sessionWaiters.delete(c.sessionId);
+        sessionWaiters.delete(t.sessionId);
         reject(new Error('session.open timed out'));
       }, sessionOpenTimeoutMs);
-      sessionWaiters.set(c.sessionId, { resolve, reject, timer });
-      send(b.ws, { type: 'session.open', session: c.sessionId, client: c.clientName });
+      sessionWaiters.set(t.sessionId, { resolve, reject, timer });
+      send(b.ws, { type: 'session.open', session: t.sessionId, client: t.client.clientName });
     }).then(
       () => {
-        c.sessionOpenOn = b;
-        c.opening = null;
+        t.sessionOpenOn = b;
+        t.opening = null;
+        if (t.busy !== undefined) send(b.ws, { type: 'activity', session: t.sessionId, busy: t.busy });
       },
       (e: unknown) => {
-        c.opening = null;
+        t.opening = null;
         throw e;
       },
     );
-    c.opening = { bridge: b, promise };
+    t.opening = { bridge: b, promise };
     return promise;
   }
 
-  async function handleCall(c: ClientConn, clientId: string, tool: string, args: Record<string, unknown>) {
+  async function handleCall(
+    c: ClientConn,
+    clientId: string,
+    tool: string,
+    args: Record<string, unknown>,
+    threadKey: string,
+  ) {
     if (c.calls.has(clientId)) return reply(c, clientId, 'DUPLICATE_ID', 'A call with this id is still running.');
     if (FORBIDDEN_TOOLS.has(tool)) return reply(c, clientId, 'UNKNOWN_TOOL', `Unknown tool: ${tool}`);
     const b = bridge;
@@ -441,8 +582,9 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         paired ? 'No browser is connected.' : 'nanobrowser is not paired.',
       );
     }
+    const t = threadOf(c, threadKey);
     try {
-      await ensureSession(c, b);
+      await ensureSession(t, b);
     } catch (e) {
       if (c.closed) return;
       if (bridge !== b) return reply(c, clientId, 'NOT_CONNECTED', 'The browser disconnected.');
@@ -465,11 +607,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     };
     pending.set(pc.extId, pc);
     c.calls.set(clientId, pc);
-    log.log('info', 'call', { id: pc.extId, session: c.sessionId, tool, args: maskArgs(tool, args) });
+    log.log('info', 'call', { id: pc.extId, session: t.sessionId, tool, args: maskArgs(tool, args) });
     send(b.ws, {
       type: 'call',
       id: pc.extId,
-      session: c.sessionId,
+      session: t.sessionId,
       tool,
       args,
       deadlineMs,
@@ -486,10 +628,15 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         type: 'result',
         id: pc.clientId,
         ok: false,
-        error: {
-          code: 'TIMEOUT',
-          message: `The browser did not answer within ${Math.round(pc.deadlineMs / 1000)} s.`,
-        },
+        error: pc.awaitingUser
+          ? {
+              code: 'APPROVAL_TIMEOUT',
+              message: `The user did not approve this action within ${Math.round(pc.deadlineMs / 60000)} min.`,
+            }
+          : {
+              code: 'TIMEOUT',
+              message: `The browser did not answer within ${Math.round(pc.deadlineMs / 1000)} s.`,
+            },
       });
     }, remaining);
   }
@@ -542,6 +689,8 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       pending.clear();
       for (const w of sessionWaiters.values()) clearTimeout(w.timer);
       sessionWaiters.clear();
+      for (const p of prompts.values()) clearTimeout(p.timer);
+      prompts.clear();
       if (bridge?.pingTimer) clearInterval(bridge.pingTimer);
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((r) => wss.close(() => r()));

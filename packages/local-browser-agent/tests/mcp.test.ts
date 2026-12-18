@@ -6,7 +6,7 @@ import { createMcpServer, notifyToolsChanged } from '../src/mcp/server.js';
 import { DaemonClient } from '../src/mcp/daemon-client.js';
 import { INSTRUCTIONS } from '../src/mcp/instructions.js';
 import { MSG, mapResult } from '../src/mcp/errors.js';
-import { FALLBACK_TOOLS } from '../src/mcp/tools.js';
+import { FALLBACK_TOOLS, leanSchema } from '../src/mcp/tools.js';
 import { statePaths } from '../src/paths.js';
 import { connectedExtension, setup, type Ctx, type Peer } from './helpers.js';
 
@@ -180,6 +180,7 @@ describe('mapResult', () => {
     expect((err('REF_NOT_FOUND', 'No ref e9.').content[0] as any).text).toBe('No ref e9. Take a new snapshot.');
     expect((err('TIMEOUT', '').content[0] as any).text).toBe('The browser did not answer within 30 s.');
     expect(err('USER_STOPPED').content[0]).toEqual({ type: 'text', text: MSG.STOPPED });
+    expect(err('APPROVAL_TIMEOUT', 'x').content[0]).toEqual({ type: 'text', text: MSG.NOT_APPROVED });
     expect(err('X').isError).toBe(true);
     const ok = mapResult({ type: 'result', id: '1', ok: true, content: [{ type: 'bogus' }, { type: 'text', text: 't' }], receipt: { user: 'did_it' } });
     expect(ok).toEqual({ content: [{ type: 'text', text: 't' }] });
@@ -221,5 +222,92 @@ describe('first tool list', () => {
     const since = Date.now();
     expect((await client.listTools()).tools.map((t) => t.name)).toEqual([...FALLBACK_TOOLS]);
     expect(Date.now() - since).toBeLessThan(1000);
+  });
+});
+
+describe('leanSchema', () => {
+  it('drops what the model does not need and keeps the rest', () => {
+    const full = {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        tabId: { type: 'integer', minimum: -9007199254740991, maximum: 9007199254740991 },
+        timeoutMs: { type: 'integer', minimum: 1, maximum: 120000 },
+        intent: { type: 'string', maxLength: 500 },
+        expect: { type: 'object', properties: { url: { type: 'string' } } },
+        target: {
+          anyOf: [
+            { type: 'object', properties: { ref: { type: 'string', description: 'A ref such as "e12"' } } },
+            { type: 'object', properties: { role: { type: 'string' } }, required: ['role'] },
+            { type: 'object', properties: { selector: { type: 'string' } }, required: ['selector'] },
+          ],
+        },
+      },
+      required: ['target'],
+    };
+    expect(leanSchema(full)).toEqual({
+      type: 'object',
+      properties: {
+        tabId: { type: 'integer' },
+        timeoutMs: { type: 'integer', minimum: 1, maximum: 120000 },
+        intent: { type: 'string' },
+        target: {
+          anyOf: [
+            { type: 'object', properties: { ref: { type: 'string', description: 'A ref such as "a12"' } } },
+            { type: 'object', properties: { role: { type: 'string' } }, required: ['role'] },
+          ],
+        },
+      },
+      required: ['target'],
+    });
+  });
+});
+
+describe('opening the browser on a tool call', () => {
+  async function callWith(daemon: Parameters<typeof createMcpServer>[0], startBrowser: () => Promise<string | null>) {
+    const server = createMcpServer(daemon, { waitForBrowserMs: 0, startBrowser });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    await server.connect(st);
+    const client = new Client({ name: 'opencode', version: '1.0.0' });
+    await client.connect(ct);
+    cleanups.push(() => client.close());
+    return client;
+  }
+  const none = { type: 'result', id: '1', ok: false, error: { code: 'NOT_CONNECTED', message: 'No browser is connected.' } } as const;
+  const ok = { type: 'result', id: '2', ok: true, result: { content: [{ type: 'text', text: 'done' }] } } as const;
+
+  it('starts the browser once and repeats the call when it connects', async () => {
+    const answers: unknown[] = [none, ok];
+    let starts = 0;
+    const daemon = { tools: async () => null, call: async () => answers.shift() as never };
+    const client = await callWith(daemon, async () => (starts++, null));
+    const r = await client.callTool({ name: 'tabs', arguments: { action: 'list' } });
+    expect(starts).toBe(1);
+    expect(r.isError).toBeFalsy();
+  });
+
+  it('tells a client that asked for progress that the browser is opening', async () => {
+    const answers: unknown[] = [none, ok];
+    const daemon = { tools: async () => null, call: async () => answers.shift() as never };
+    const client = await callWith(daemon, async () => null);
+    const heard: string[] = [];
+    await client.callTool({ name: 'tabs', arguments: { action: 'list' } }, undefined, {
+      onprogress: (p) => void heard.push(String(p.message)),
+    });
+    expect(heard[0]).toMatch(/Opening the browser/);
+  });
+
+  it('says why when the browser could not be opened, and does not start it for a browser lost during a call', async () => {
+    const daemon = { tools: async () => null, call: async () => none as never };
+    const client = await callWith(daemon, async () => 'nanobrowser did not connect within 30 s.');
+    const r = await client.callTool({ name: 'tabs', arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(JSON.stringify(r.content)).toContain(`${MSG.NO_BROWSER} nanobrowser did not connect within 30 s.`);
+
+    let starts = 0;
+    const lost = { ...none, error: { code: 'NOT_CONNECTED', message: 'The browser disconnected during the call.' } };
+    const client2 = await callWith({ tools: async () => null, call: async () => lost as never }, async () => (starts++, null));
+    await client2.callTool({ name: 'click', arguments: {} });
+    expect(starts).toBe(0);
   });
 });

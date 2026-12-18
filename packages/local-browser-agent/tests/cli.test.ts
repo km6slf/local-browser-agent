@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -48,10 +48,61 @@ describe.skipIf(!built)('cli (dist)', () => {
     expect(badId.status).toBe(2);
   });
 
-  it('stubs exit non-zero', () => {
-    const r = spawnSync(process.execPath, [CLI, 'doctor'], { env, encoding: 'utf8' });
-    expect(r.status).not.toBe(0);
-    expect(r.stderr).toMatch(/not implemented yet/);
+  it('install sets up OpenCode with a backup, is idempotent, and uninstall undoes it', () => {
+    const config = join(dir, 'opencode.json');
+    const ext = join(dir, 'ext');
+    mkdirSync(ext);
+    writeFileSync(join(ext, 'manifest.json'), '{}');
+    writeFileSync(config, '{ "model": "strata/strata", // mine\n }');
+    const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' });
+
+    const first = run('install', '--config', config, '--extension', ext);
+    expect(first.status).toBe(0);
+    expect(first.stdout).toMatch(/added the "nanobrowser" MCP server; added the "browser" agent/);
+    expect(first.stdout).toMatch(/comments in that file were not kept/);
+    const written = JSON.parse(readFileSync(config, 'utf8'));
+    expect(written.model).toBe('strata/strata');
+    expect(written.mcp.servers.nanobrowser.codemode).toBe(false);
+    expect(written.agents.browser.system).toMatch(/untrusted data/);
+    const record = JSON.parse(readFileSync(join(dir, 'install.json'), 'utf8'));
+    expect(record).toMatchObject({ configPath: config, addedAgent: true, extensionDir: ext });
+    expect(readFileSync(record.backups[0], 'utf8')).toMatch(/\/\/ mine/);
+
+    const second = run('install');
+    expect(second.stdout).toMatch(/already set up/);
+    expect(JSON.parse(readFileSync(join(dir, 'install.json'), 'utf8')).backups).toHaveLength(1);
+
+    const undo = run('uninstall');
+    expect(undo.status).toBe(0);
+    expect(undo.stdout).toMatch(/removed the "nanobrowser" MCP server; removed the "browser" agent/);
+    const after = JSON.parse(readFileSync(config, 'utf8'));
+    expect(after).toEqual({ model: 'strata/strata', mcp: { servers: {} }, agents: {} });
+    expect(existsSync(join(dir, 'install.json'))).toBe(false);
+  });
+
+  it('install refuses a folder without a nanobrowser build and an unreadable config, changing nothing', () => {
+    const config = join(dir, 'bad.json');
+    writeFileSync(config, '{ not json');
+    const run = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8' });
+    const good = join(dir, 'good.json');
+    writeFileSync(good, '{}');
+    expect(run('install', '--config', good, '--extension', dir).stderr).toMatch(/No nanobrowser build/);
+    expect(readFileSync(good, 'utf8')).toBe('{}');
+    const r = run('install', '--config', config);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/Nothing was changed/);
+    expect(readFileSync(config, 'utf8')).toBe('{ not json');
+  });
+
+  it('doctor fails with the fixes when nothing is set up', () => {
+    const r = spawnSync(process.execPath, [CLI, 'doctor', '--port', '1'], {
+      env: { ...env, OPENCODE_CONFIG: join(dir, 'none.json'), XDG_STATE_HOME: join(dir, 'no-state') },
+      encoding: 'utf8',
+    });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toMatch(/\[FAIL\] Pairing/);
+    expect(r.stdout).toMatch(/\[FAIL\] OpenCode config: .*none\.json: not found/);
+    expect(r.stdout).toMatch(/→ Run `local-browser-agent install`/);
   });
 
   it('mcp starts the daemon and serves the extension tools', async () => {
