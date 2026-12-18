@@ -27,7 +27,9 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   `fixtures/canary/`: all 15 tools, each page string in a nonce-marked block or a one-line `«…»` quote, including
   strings that try to close either)
 - [x] T016 E2E: MCP SDK client → daemon → forked nanobrowser in Chrome for Testing → fixtures (article, shop, injection); measure SC-005 (2026-12-08; `npm run test:e2e`, 6/6 in Chromium)
-- [ ] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style (unit tests done 2026-12-08; autorun scenario open)
+- [x] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style (unit tests done 2026-12-08;
+  autorun `bridge-scenario` 2026-12-18, fork branch `claude/next`: read wrapped, a write card declined then approved,
+  payment refused as the user's step, shortcut chord refused)
 
 **Checkpoint M1**: OpenCode can read pages through nanobrowser.
 

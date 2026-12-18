@@ -62,7 +62,8 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
   as T-Inkling's, the context per slot, images, `--jinja` and sampling), whether Ollama accepts the
   paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
-  - nanobrowser's own suite (976 tests) passes with the bridge.
+  - nanobrowser's own suite (988 tests) passes with the bridge, and its autorun check `bridge-scenario` runs an outside
+    agent through the bridge under the product's policy in Chrome.
   - This package has 95 unit tests and end-to-end tests (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). They drive
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages, and check that
     every tool's page content arrives wrapped (in the page-content markers, or quoted on one line as `«…»`).
@@ -212,7 +213,7 @@ Next, in order:
    browser is in use, so the model stays on the browser tools (R8, R13).
 3. **Safety end to end.** Payment page, place-order, password field and the injection page, in Ask and Auto modes, 10
    of 10 runs with the local model (SC-003, SC-004). Also a contract test that every page-content result is wrapped
-   (SC-002, done), and an autorun scenario in nanobrowser's own style.
+   (SC-002, done), and an autorun scenario in nanobrowser's own style (done: `pnpm autorun bridge-scenario`).
 4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
    turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over
    `fixtures/tasks.json`.
