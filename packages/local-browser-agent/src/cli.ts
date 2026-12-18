@@ -41,6 +41,7 @@ import { parseJsonc } from './doctor/checks.js';
 import { RELEASE, installRelease } from './install/release.js';
 import { writeFileSync } from 'node:fs';
 import { defaultBrowser, extensionIdForPath, launchBrowser } from './launch/browser.js';
+import { ensureChromeForTesting } from './launch/chrome-for-testing.js';
 import { nanobrowserModel } from './launch/model.js';
 
 const USAGE = `local-browser-agent ${VERSION}
@@ -53,9 +54,10 @@ Commands:
   pair <token> [--extension-id <id>]    Store the pairing token copied from nanobrowser's Settings
   status [--port <n>]                   Show whether the daemon runs, pairing, and the browser connection
   doctor [--port <n>]                   Check the daemon, pairing, browser, OpenCode setup and model server
-  launch [--browser brave|edge|chrome|<path>] [--extension <dir>] [--profile <dir>] [--no-panel] [--no-model] [--port <n>]
-                                        Open a browser with nanobrowser, paired, with its side panel and OpenCode's
-                                        model; runs until the browser closes
+  launch [--browser brave|edge|chrome-for-testing|<path>] [--extension <dir>] [--profile <dir>] [--no-panel]
+         [--no-model] [--port <n>]      Open a browser with nanobrowser, paired, with its side panel and OpenCode's
+                                        model; runs until the browser closes. Brave, else Edge; with neither,
+                                        Chrome for Testing (downloaded once into the state directory)
   install [--download | --extension <dir> | --from-source <repo>] [--no-agent] [--config <path>]
                                         Register the nanobrowser MCP server and the "browser" agent in OpenCode
                                         (backup first; running it again changes nothing) and set up the extension:
@@ -275,7 +277,7 @@ async function cmdLaunch(argv: string[]): Promise<number> {
   // A profile for each browser: one browser's profile is not for another to open.
   const browserName = values.browser ?? defaultBrowser();
   const profileDir =
-    values.profile ?? join(paths.dir, /^[a-z]+$/.test(browserName) ? `profile-${browserName}` : 'profile-custom');
+    values.profile ?? join(paths.dir, /^[a-z-]+$/.test(browserName) ? `profile-${browserName}` : 'profile-custom');
   const port = parsePort(values.port);
   const expected = extensionIdForPath(extensionDir);
   let pairing = readPairing(paths);
@@ -305,8 +307,19 @@ async function cmdLaunch(argv: string[]): Promise<number> {
     if (target) model = nanobrowserModel(target);
     else err("No default model with an address in OpenCode's config: choose one in nanobrowser's Settings.");
   }
+  // Neither Brave nor Edge (or asked for): Chrome for Testing, downloaded once.
+  let program = browserName;
+  if (browserName === 'chrome-for-testing') {
+    if (!values.browser) err('Neither Brave nor Edge is installed: using Chrome for Testing.');
+    try {
+      program = await ensureChromeForTesting(paths.dir, (line) => err(line));
+    } catch (e) {
+      err(`${(e as Error).message}\nInstall Brave (brave.com) or Edge, or give a browser with --browser <path>.`);
+      return 1;
+    }
+  }
   const launched = await launchBrowser({
-    browser: browserName,
+    browser: program,
     ...(model ? { model } : {}),
     extensionDir,
     profileDir,
@@ -429,6 +442,10 @@ async function cmdInstall(argv: string[]): Promise<number> {
   out('');
   out('Next:');
   out('  local-browser-agent launch      opens Brave (or Edge) with nanobrowser, paired, with your OpenCode model');
+  if (defaultBrowser() === 'chrome-for-testing') {
+    out('  (Neither Brave nor Edge is installed: the first launch downloads Chrome for Testing, about 150-200 MB.');
+    out('  Run `local-browser-agent launch` once now, so the first OpenCode session does not wait for it.)');
+  }
   out('  In OpenCode, pick the "browser" agent and ask for something on the web.');
   out('  Or use your everyday browser: load the build there (Developer mode → Load unpacked), turn on Settings →');
   out('  Outside agents in nanobrowser, and run `local-browser-agent pair <token>`.');

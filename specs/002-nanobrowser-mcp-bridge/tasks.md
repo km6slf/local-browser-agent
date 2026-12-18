@@ -34,14 +34,17 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 **Checkpoint M1**: OpenCode can read pages through nanobrowser.
 
 ## Phase 4: US2 – Install and launch from OpenCode (P1)
-- [ ] T018 `launch`: Chrome for Testing (download on first use) or `--browser edge`, dedicated profile, `--load-extension`; MCP server auto-launches on first call and waits for the connection (bounded)
+- [x] T018 `launch`: Chrome for Testing (download on first use) or `--browser edge`, dedicated profile, `--load-extension`; MCP server auto-launches on first call and waits for the connection (bounded)
   - [x] `launch` with Edge (2026-12-09): own profile, pairs itself, OpenCode's model, side panel on every tab, DevTools
     over a pipe; Edge's implicit sign-in and sync off, unpacked extensions kept on, the developer-mode prompt snoozed
   - [x] Brave, the recommended browser and the default when installed (2026-12-09): panel agent, OpenCode shop task and
     the injection page pass with Qwen4 on Strata; restored tabs closed at start. Google Chrome refuses (137+)
   - [x] The MCP server runs `launch` when a tool is called with no browser connected (not on listing tools), waits
     30 s, at most one launch a minute, `launch.log`, `LBA_AUTOLAUNCH=0` (2026-12-09)
-  - [ ] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge)
+  - [x] Chrome for Testing download as a fallback (only if a machine has neither Brave nor Edge) (2026-12-18): the
+    stable build from Google's listing (storage.googleapis.com only; no checksums are published), unpacked with its
+    file modes and links into the state directory once, `--browser chrome-for-testing`; a clear message when Linux
+    refuses its sandbox (Ubuntu's AppArmor rule). Tested on Linux: download, unpack, launch, pairing, OpenCode's model
 - [x] T019 Shipping the fork: release zip on `km6slf/nanobrowser`; `install` downloads and verifies SHA-256; `--from-source` builds it
   (2026-12-11): release `v0.3.0-mcp.1` (mcp-bridge be71cdc, pre-release; `v0.3.0-mcp.2` from 88bad38 on 2026-12-12 adds the hand-over and status fixes); unpacked into `<state>/extension`, so the
   extension ID survives updates; `install --download` updates; entries outside the folder are refused

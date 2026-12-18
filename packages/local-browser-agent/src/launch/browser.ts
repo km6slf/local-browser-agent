@@ -59,13 +59,17 @@ export const BROWSERS: Record<string, string[]> = {
   ],
 };
 
-/** The recommended browser that is installed: Brave, else Edge. Google Chrome can't load the extension. */
-export function defaultBrowser(): 'brave' | 'edge' {
-  return findBrowser('brave') ? 'brave' : 'edge';
+/**
+ * The recommended browser that is installed: Brave, else Edge, else Chrome for Testing (downloaded by `launch`). Google
+ * Chrome can't load the extension.
+ */
+export function defaultBrowser(): 'brave' | 'edge' | 'chrome-for-testing' {
+  return findBrowser('brave') ? 'brave' : findBrowser('edge') ? 'edge' : 'chrome-for-testing';
 }
 
 /** The browser to start: a name from BROWSERS where it is installed, or a path as given. */
 export function findBrowser(choice: string = defaultBrowser()): string | null {
+  if (choice === 'chrome-for-testing') return null;
   const known = BROWSERS[choice];
   if (known) return known.find((path) => path && existsSync(path)) ?? null;
   return existsSync(choice) ? choice : null;
@@ -165,6 +169,20 @@ export function browserArgs(options: Pick<LaunchOptions, 'extensionDir' | 'profi
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * Chromium on Linux needs its sandbox: Ubuntu 23.10 and later allow the user namespaces it uses only to programs with
+ * an AppArmor profile, which Brave's and Edge's packages install and a downloaded Chrome for Testing has not. `launch`
+ * does not turn the sandbox off; the user installs a browser or adds the profile.
+ */
+export function sandboxHelp(program: string): string {
+  return (
+    `The browser could not start its sandbox (${program}). On Ubuntu 23.10 and later, a browser that was not installed ` +
+    'as a package needs an AppArmor profile to use it. Install Brave or Edge from their packages (recommended), or ' +
+    'add a profile for this program as described in ' +
+    'https://chromium.googlesource.com/chromium/src/+/main/docs/security/apparmor-userns-restrictions.md.'
+  );
+}
+
 interface TargetInfo {
   targetId: string;
   type: string;
@@ -210,14 +228,21 @@ export async function launchBrowser(options: LaunchOptions): Promise<Launched> {
   const devPort = process.env.LBA_CDP_PORT;
   const args = [...browserArgs(options), ...(devPort ? [`--remote-debugging-port=${Number(devPort)}`] : [])];
   if (devPort) log(`WARNING: DevTools port ${Number(devPort)} is open (LBA_CDP_PORT): other programs here can drive this browser`);
-  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const child = spawn(program, args, { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  // The browser's last words, kept short: why it exited at start, if it did.
+  let stderr = '';
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => {
+    stderr = (stderr + chunk).slice(-4096);
+  });
   const cdp = new CdpPipe(child.stdio[3] as Writable, child.stdio[4] as Readable);
   log(`started ${program}`);
   try {
     return await prepare(cdp, child, exited, options, log);
   } catch (error) {
     child.kill();
+    if (cdp.closed && /No usable sandbox/i.test(stderr)) throw new Error(sandboxHelp(program));
     if (cdp.closed) {
       throw new Error(
         'The browser exited at start: a window with this profile is open or still closing. Close it, or wait a moment and launch again.',

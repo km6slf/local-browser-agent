@@ -2,7 +2,7 @@
 // into one folder of the state directory. The folder stays the same across updates, so the extension keeps its ID
 // (Chromium derives an unpacked extension's ID from its path) and the pairing stays valid.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, normalize, sep } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
@@ -60,8 +60,16 @@ export async function installRelease(dir: string, fetchFn: Fetch = fetch, releas
   return dir;
 }
 
+export interface ExtractOptions {
+  /** The largest an entry may inflate to (default 64 MiB, a release build's bound). */
+  maxEntryBytes?: number;
+  /** Keep the Unix permissions and symbolic links the archive records (a browser's executables, a macOS app). */
+  unix?: boolean;
+}
+
 /** Unpacks a zip (stored or deflated entries) into `dir`. Entries that would land outside `dir` are refused. */
-export function extractZip(zip: Buffer, dir: string): void {
+export function extractZip(zip: Buffer, dir: string, options: ExtractOptions = {}): void {
+  const maxEntry = options.maxEntryBytes ?? MAX_ZIP;
   // The end of central directory record: its signature within the last 64 KiB + 22 bytes.
   let eocd = -1;
   for (let i = zip.length - 22; i >= Math.max(0, zip.length - 22 - 0xffff); i--) {
@@ -82,6 +90,8 @@ export function extractZip(zip: Buffer, dir: string): void {
     const nameLength = zip.readUInt16LE(p + 28);
     const extraLength = zip.readUInt16LE(p + 30);
     const commentLength = zip.readUInt16LE(p + 32);
+    const madeBy = zip.readUInt16LE(p + 4) >> 8;
+    const mode = madeBy === 3 ? zip.readUInt32LE(p + 38) >>> 16 : 0;
     const local = zip.readUInt32LE(p + 42);
     const name = zip.toString('utf8', p + 46, p + 46 + nameLength);
     p += 46 + nameLength + extraLength + commentLength;
@@ -100,10 +110,20 @@ export function extractZip(zip: Buffer, dir: string): void {
     const raw = zip.subarray(start, start + compressed);
     let data: Buffer;
     if (method === 0) data = Buffer.from(raw);
-    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: MAX_ZIP });
+    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: maxEntry });
     else throw new Error(`Unsupported compression (method ${method}) for ${name}.`);
     if (data.length !== size) throw new Error(`Damaged zip: ${name} has the wrong size.`);
     mkdirSync(dirname(target), { recursive: true });
+    if (options.unix && (mode & 0o170000) === 0o120000) {
+      // A symbolic link: its target must stay inside the folder too.
+      const link = data.toString('utf8');
+      const resolved = normalize(join(dirname(relative), link));
+      if (isAbsolute(link) || resolved.split(sep).includes('..')) throw new Error(`Refused link outside the folder: ${name}`);
+      rmSync(target, { force: true });
+      symlinkSync(link, target);
+      continue;
+    }
     writeFileSync(target, data);
+    if (options.unix && mode & 0o777 && process.platform !== 'win32') chmodSync(target, mode & 0o777);
   }
 }

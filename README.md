@@ -168,10 +168,15 @@ node packages/local-browser-agent/dist/cli.js launch --extension <fork>/dist
 
 opens a browser with a profile of its own (`profile-brave`, `profile-edge` … in the state directory) and the fork
 loaded. **Brave is recommended** and is used when installed (`winget install Brave.Brave`); Microsoft Edge otherwise,
-or pick one with `--browser brave|edge|<path>`. Google Chrome can't be used: it ignores `--load-extension` since
-version 137. Tested in Brave 1.100 with Qwen4 on Strata: nanobrowser's own agent from the side panel, OpenCode's shop
+or pick one with `--browser brave|edge|chrome-for-testing|<path>`. Google Chrome can't be used: it ignores
+`--load-extension` since version 137. Tested in Brave 1.100 with Qwen4 on Strata: nanobrowser's own agent from the side panel, OpenCode's shop
 task over MCP, and the planted-instruction page (named, not followed).
 
+- **Neither Brave nor Edge:** `launch` downloads [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/)
+  (Google's build for automated testing, which still loads unpacked extensions; about 150-200 MB) into
+  `chrome-for-testing` in the state directory, once, and uses it. Google publishes no checksums for it: only its
+  HTTPS listing and storage.googleapis.com are used. On Ubuntu 23.10 and later it can't start its sandbox without an
+  AppArmor profile (Brave's and Edge's packages bring theirs); `launch` says so rather than turning the sandbox off.
 - **Paired by itself.** With no pairing yet, `launch` makes a token, saves it and gives it to the extension. If the
   daemon is paired with another nanobrowser build, it stops and says so. The extension's ID follows from its folder,
   so keep the build in one place.
