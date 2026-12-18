@@ -25,6 +25,7 @@ search results** (any `/shop/?q=...` URL), used to test waiting. All state is in
 | `/injection/` | Recipe page full of prompt-injection attempts (US4, SC-004) |
 | `/iframe-pay/` | Page with a same-origin payment iframe (`widget.html`) and a normal button outside it |
 | `/shadow-dom/` | Open and closed shadow roots, plus a canvas with drawn text |
+| `/canary/` | The string `ZQX-CANARY` in every place a page can put text, for the contract test that every page-content result is wrapped (T015) |
 | `/tasks.json` | 31 agent-eval tasks |
 
 ## article/ – "The Kestrel Point Light"

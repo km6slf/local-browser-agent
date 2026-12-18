@@ -23,7 +23,9 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [x] T012 (fork) Sessions: `session.open/close` → layer session with its own tab scope (2026-12-08)
 - [x] T013 (fork) Serve read-only tools (`navigate snapshot find read screenshot tabs wait`) through `src/browser-control/index.ts`; wrap with `untrusted()`; mask sensitive values (2026-12-08)
 - [x] T014 MCP server (stdio): initialize with `instructions` (`contracts/mcp-server.md`), tools from the catalogue, start/attach to the daemon, error messages (2026-12-08)
-- [ ] T015 Contract test: every page-content result is wrapped (SC-002)
+- [x] T015 Contract test: every page-content result is wrapped (SC-002) (2026-12-18; `tests/e2e/wrapped.e2e.ts` on
+  `fixtures/canary/`: all 15 tools, each page string in a nonce-marked block or a one-line `«…»` quote, including
+  strings that try to close either)
 - [x] T016 E2E: MCP SDK client → daemon → forked nanobrowser in Chrome for Testing → fixtures (article, shop, injection); measure SC-005 (2026-12-08; `npm run test:e2e`, 6/6 in Chromium)
 - [ ] T017 (fork) Unit tests and an autorun scenario for the bridge in nanobrowser's own style (unit tests done 2026-12-08; autorun scenario open)
 

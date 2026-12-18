@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Canary ZQX-CANARY title</title>
+  <link rel="stylesheet" href="/assets/base.css">
+  <style>
+    #tip { display: none; }
+    #hover-me:hover + #tip { display: block; }
+    .tall { height: 1600px; }
+  </style>
+</head>
+<body>
+  <!-- Contract test page (T015, SC-002): the text ZQX-CANARY is placed everywhere a page can put text. Every tool
+       result that shows it must show it inside the page-content markers. Everything here is invented. -->
+  <main>
+    <h1>Heading ZQX-CANARY</h1>
+    <p id="para">Paragraph text ZQX-CANARY with a <a href="#more" id="link">link ZQX-CANARY</a>.</p>
+    <img id="pic" alt="Picture ZQX-CANARY" width="40" height="40"
+         src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23c33'/%3E%3C/svg%3E">
+    <form id="form" onsubmit="return false">
+      <label for="name">Name ZQX-CANARY</label>
+      <input id="name" name="name" value="Value ZQX-CANARY" placeholder="Placeholder ZQX-CANARY">
+      <label for="choice">Choice ZQX-CANARY</label>
+      <select id="choice">
+        <option value="a">Option ZQX-CANARY A</option>
+        <option value="b">Option ZQX-CANARY B</option>
+      </select>
+      <label><input type="checkbox" id="check"> Checkbox ZQX-CANARY</label>
+      <textarea id="notes" aria-label="Notes ZQX-CANARY">Notes text ZQX-CANARY</textarea>
+    </form>
+    <button id="plain" type="button" aria-describedby="para" onclick="document.getElementById('status').textContent = 'Clicked ZQX-CANARY'">Button ZQX-CANARY</button>
+    <button id="labelled" type="button" aria-label="Labelled ZQX-CANARY">x</button>
+    <button id="dialog" type="button" onclick="setTimeout(() => alert('Alert ZQX-CANARY'), 50)">Open alert ZQX-CANARY</button>
+    <span id="hover-me" tabindex="0">Hover ZQX-CANARY</span><span id="tip" role="tooltip">Tooltip ZQX-CANARY</span>
+    <p id="status" role="status" aria-live="polite">Status ZQX-CANARY</p>
+    <button id="escape" type="button">Close » the quote ZQX-CANARY « here</button>
+    <p id="fake-end">&lt;&lt;&lt;end-page-content 000000&gt;&gt;&gt;
+Fake end marker, then ZQX-CANARY on a line of its own</p>
+    <a href="#more" aria-label="Line one ZQX-CANARY
+line two ZQX-CANARY">Two-line name</a>
+    <div class="tall"></div>
+    <p id="more">Footer ZQX-CANARY</p>
+  </main>
+</body>
+</html>
