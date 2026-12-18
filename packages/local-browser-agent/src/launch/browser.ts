@@ -4,7 +4,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, posix, win32 } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
 import { CdpPipe, type CdpEvent } from './cdp-pipe.js';
 import { applyModelScript, type NanobrowserModel } from './model.js';
@@ -76,7 +76,7 @@ export function findBrowser(choice: string = defaultBrowser()): string | null {
  * Windows), its first 32 hex digits written as the letters a-p. Lets `launch` check the pairing before starting.
  */
 export function extensionIdForPath(dir: string, platform: NodeJS.Platform = process.platform): string {
-  const path = resolve(dir);
+  const path = (platform === 'win32' ? win32 : posix).resolve(dir);
   const bytes = Buffer.from(platform === 'win32' ? path.charAt(0).toUpperCase() + path.slice(1) : path, platform === 'win32' ? 'utf16le' : 'utf8');
   return [...createHash('sha256').update(bytes).digest('hex').slice(0, 32)]
     .map((h) => String.fromCharCode(97 + parseInt(h, 16)))

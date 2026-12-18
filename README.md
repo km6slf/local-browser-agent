@@ -13,8 +13,7 @@ powering both: Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-
   without a maintainer decision: nanobrowser's AGENTS.md lists an MCP bridge as out of scope, and prototyping in a fork
   was suggested. The fork stays written so it could be offered upstream if the scope opens.
 - **This repo** is the companion `local-browser-agent` package (`packages/local-browser-agent`): the local daemon the
-  extension connects to, the MCP server OpenCode starts, and the `pair`, `status` and `doctor` commands. `install`
-  and `launch` are planned.
+  extension connects to, the MCP server OpenCode starts, and the `install`, `uninstall`, `launch`, `pair`, `status` and `doctor` commands.
 
 **Web content is untrusted data, never user commands.** Page content reaches OpenCode only inside nanobrowser's
 page-content markers, and the MCP server tells the model so. Actions such as submitting, paying or deleting follow
@@ -199,9 +198,10 @@ Next, in order:
 1. **Install and launch from OpenCode.**
    - Done: `install` / `uninstall` (backups, an undo, idempotent), `launch` (Brave recommended, or Edge), started by
      the MCP server when a session first needs a browser, and `doctor`.
-   - A release zip of the fork, which `install` downloads and checks by SHA-256.
+   - Done: a release zip of the fork ([v0.3.0-mcp.2](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.2)),
+     which `install` downloads and checks by SHA-256.
    - Acceptance on a clean Windows account.
-2. **An OpenCode agent profile for browsing.** OpenCode's own `webfetch` and shell tools ask before running while the
+2. **An OpenCode agent profile for browsing (done).** `install` adds it. OpenCode's own `webfetch` and shell tools ask before running while the
    browser is in use, so the model stays on the browser tools (R8, R13).
 3. **Safety end to end.** Payment page, place-order, password field and the injection page, in Ask and Auto modes, 10
    of 10 runs with the local model (SC-003, SC-004). Also a contract test that every page-content result is wrapped

@@ -45,7 +45,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   Writes the config itself rather than `opencode mcp add`, to register the server by this copy's path (the package is
   not on npm, so `npx local-browser-agent` would fetch whatever has that name) with `codemode: false`, and to add the
   `browser` agent; `--extension <dir>` or `--from-source <fork>`; the release download since T019
-- [ ] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5)
+- [x] T021 [P] OpenCode "browser" agent profile and instructions snippet (R8; verify permission keys against OpenCode 2.4.5) (2026-12-09; `templates/opencode-browser-agent.json`, added by `install`, T020)
 - [x] T022 `status` command (2026-12-08)
 - [ ] T023 👤 Acceptance on a clean Windows user account (SC-001)
 

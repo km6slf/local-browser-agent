@@ -38,7 +38,7 @@ describe.skipIf(!built)('cli (dist)', () => {
     } catch {
       /* not running */
     }
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // the killed daemon may still be closing its log
   });
 
   it('pair validates its input', () => {
