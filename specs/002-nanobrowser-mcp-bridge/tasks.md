@@ -73,7 +73,12 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   T-Inkling's context and sampling) (2026-12-18; doctor run against T-Inkling v1.1 on an RTX 4070, 64K)
 
 ## Phase 7: US6 – Hardening and upstream (P3)
-- [ ] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors
+- [x] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors (2026-12-18):
+  `tests/e2e/hardening.e2e.ts`: two MCP clients each in their own session (the other's tab refused with
+  TAB_NOT_IN_SESSION); the worker stopped and started again reconnects in under 5 s, an old ref fails closed and the
+  next call works; a wait past its budget is an error. Fork: a call past its deadline is TIMEOUT with the tool and its
+  budget (was CANCELLED). After a restart the client's session starts with no tabs; the alarm wakes a stopped worker
+  within 30 s
 - [x] T036 Terminal ⇄ side panel: one conversation per OpenCode session, its messages shown in the side panel, and
   messages typed there sent to the terminal session (contracts/bridge-protocol.md, mcp-server.md)
 - [x] T037 Pi link: a Pi extension that sends the session's messages as the transcript (`message_end`) and takes

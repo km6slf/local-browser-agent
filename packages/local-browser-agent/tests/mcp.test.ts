@@ -144,6 +144,10 @@ describe('MCP server', () => {
     expect(((await call).content as any)[0].text).toBe('snap');
   });
 
+  const BUDGET =
+    'The browser did not answer within 30 s: the scroll call ran past its budget and was stopped. If it acted on ' +
+    'the page, the action may have taken effect; look at the page before trying again.';
+
   it('maps declined, user step, stale ref and timeout to the contract messages', async () => {
     ctx = await setup({ defaultDeadlineMs: 1000 });
     const { client } = await mcp(ctx.daemon.port, ctx.dir);
@@ -153,6 +157,8 @@ describe('MCP server', () => {
       snapshot: { ok: false, error: { code: 'USER_STEP', message: 'payment' } },
       find: { ok: false, error: { code: 'STALE_REF', message: 'Ref e3 is gone.' } },
       read: { ok: false, error: { code: 'USER_DECLINED', message: 'no' } },
+      // nanobrowser's own budget error (a call past its deadline there) reaches the agent as it is.
+      scroll: { ok: false, error: { code: 'TIMEOUT', message: BUDGET } },
     };
     ext.ws.on('message', (d) => {
       const m = JSON.parse(d.toString());
@@ -169,6 +175,7 @@ describe('MCP server', () => {
     expect(await text('find')).toBe('Ref e3 is gone. Take a new snapshot.');
     expect(await text('read')).toBe(MSG.DECLINED);
     expect(await text('wait')).toBe('The browser did not answer within 1 s.');
+    expect(await text('scroll')).toBe(BUDGET);
   });
 });
 

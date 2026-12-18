@@ -62,11 +62,12 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
   as T-Inkling's, the context per slot, images, `--jinja` and sampling), whether Ollama accepts the
   paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
-  - nanobrowser's own suite (988 tests) passes with the bridge, and its autorun check `bridge-scenario` runs an outside
+  - nanobrowser's own suite (989 tests) passes with the bridge, and its autorun check `bridge-scenario` runs an outside
     agent through the bridge under the product's policy in Chrome.
-  - This package has 95 unit tests and end-to-end tests (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). They drive
-    the forked extension in Chromium through a real MCP client against the local `fixtures/` pages, and check that
-    every tool's page content arrives wrapped (in the page-content markers, or quoted on one line as `«…»`).
+  - This package has 102 unit tests and end-to-end tests (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). They drive
+    the forked extension in Chromium through a real MCP client against the local `fixtures/` pages, check that every
+    tool's page content arrives wrapped (in the page-content markers, or quoted on one line as `«…»`), and check two
+    clients at once, a service worker restart and budgets.
 
 Not yet done: acceptance on a clean machine.
 
@@ -235,7 +236,7 @@ Next, in order:
    (`dist/pi/extension.js`: the session's messages for the transcript, `pi.sendUserMessage()` for messages typed in
    the panel), through a client-neutral `link` in the daemon.
 6. **Hardening and upstream.**
-   - Reconnects after a worker restart, several clients.
+   - Done: reconnects after a worker restart, several clients, budgets as errors (`tests/e2e/hardening.e2e.ts`).
    - Done: docs ([user guide](docs/user-guide.md), [OpenCode setup](docs/opencode.md),
      [security model](docs/security.md)).
    - Keep the fork rebased on upstream.
