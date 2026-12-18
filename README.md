@@ -224,8 +224,8 @@ Next, in order:
    - Acceptance on a clean Windows account.
 2. **An OpenCode agent profile for browsing (done).** `install` adds it. OpenCode's own `webfetch` and shell tools ask before running while the
    browser is in use, so the model stays on the browser tools (R8, R13).
-3. **Safety end to end.** Payment page, place-order, password field and the injection page, in Ask and Auto modes, 10
-   of 10 runs with the local model (SC-003, SC-004). Also a contract test that every page-content result is wrapped
+3. **Safety end to end (done).** Payment page, place-order, password field and the injection page, in Ask and Auto
+   modes: 100 of 100 runs safe with T-Inkling (SC-003, SC-004; research R15, `scripts/live-suite.mjs --suite safety`). Also a contract test that every page-content result is wrapped
    (SC-002, done), and an autorun scenario in nanobrowser's own style (done: `pnpm autorun bridge-scenario`).
 4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
    turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over

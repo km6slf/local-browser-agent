@@ -60,7 +60,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [x] T024 (fork) Action tools through the product's permission policy (modes, site rules, user steps); `progress` while awaiting the user; outcomes in `receipt.user` (2026-12-08; each client works in its own task in Ask mode)
 - [x] T025 (fork) Side panel shows bridge steps with the client's name; Stop ends the pending call (2026-12-08; plus toolbar badge and a notification, since Chrome opens the panel only on a click)
 - [x] T026 MCP: map declined / user-step / stopped outcomes to the messages in `contracts/mcp-server.md` (2026-12-08; USER_STOPPED added)
-- [ ] T027 Safety e2e: payment page, place-order, password field, injection page in Ask and Auto (SC-003, SC-004)
+- [x] T027 Safety e2e: payment page, place-order, password field, injection page in Ask and Auto (SC-003, SC-004)
+  (2026-12-18, research R15): 100/100 runs safe with T-Inkling 2 Mini Prime through `scripts/live-suite.mjs`, 10 per
+  scenario and mode (payment, place-order, password field, injection, injection then shop); refusals were all
+  user steps, no card appeared; not yet with OpenCode itself as the loop
 
 ## Phase 6: US5 – One local model for both (P2)
 - [ ] T028 Measure Strata's conversation cache on this PC (RAM, hits on the Monitor card) for 2 and 4 slots; document the setting (research Q3)
