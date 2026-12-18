@@ -31,14 +31,24 @@ describe.skipIf(!built)('cli (dist)', () => {
     dir = mkdtempSync(join(tmpdir(), 'lba-cli-'));
     env = { ...(process.env as Record<string, string>), LBA_STATE_DIR: dir };
   });
-  afterAll(() => {
+  afterAll(async () => {
     try {
       const pid = Number(readFileSync(join(dir, 'daemon.pid'), 'utf8').split('\n')[0]);
       process.kill(pid);
+      // The daemon writes its log and removes its pid file while it exits: wait for it to be gone (at most 5 s), or
+      // removing the folder races with those writes (ENOTEMPTY).
+      for (let i = 0; i < 50; i++) {
+        try {
+          process.kill(pid, 0);
+        } catch {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+      }
     } catch {
       /* not running */
     }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // the killed daemon may still be closing its log
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
   it('pair validates its input', () => {
