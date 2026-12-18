@@ -94,6 +94,10 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [x] T032 Docs: user guide, OpenCode setup, security model (2026-12-18): `docs/user-guide.md`, `docs/opencode.md`,
   `docs/security.md`
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)
+  - 2026-12-18: the fork is current with upstream `master` (09ffdf4, nothing to rebase); CI's steps (`prettier
+    --check`, lint, type-check, test, build) pass locally on Node 24.24. The fork's `ci.yml` (from upstream) runs on
+    every push, but GitHub has registered no workflows on the fork: Actions must be enabled once on the fork's Actions
+    tab (👤) before CI can turn green there
 - [ ] T034 👤 Upstream PRs (research R9). On hold for the bridge: #381 was closed on 2026-12-09 by its author, not a
   maintainer, because nanobrowser's AGENTS.md lists an MCP bridge as out of scope ("prototyping in your own fork … is
   the best path"; the hardening list was called "the right starting point"). Stand-alone fixes (hit-test, T035) can
