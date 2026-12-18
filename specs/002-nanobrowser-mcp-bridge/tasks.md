@@ -99,6 +99,7 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   the best path"; the hardening list was called "the right starting point"). Stand-alone fixes (hit-test, T035) can
   still be offered; the bridge only if a maintainer opens the scope
 - [ ] T035 👤 File the trial finding (re-asking after a cancelled hand-over) upstream
+  - Drafts of the hit-test PR (T034) and this issue are in `upstream-drafts.md` (2026-12-18), not filed
 
 ## Dependencies
 T002 early (buy-in may change the design). T003–T006 → Phase 2 → US1/US3 (MVP) → US2 → US4 → US5 → US6. T028 can run
