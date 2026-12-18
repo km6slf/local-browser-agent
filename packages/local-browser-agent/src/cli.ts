@@ -10,7 +10,7 @@ import { EXTENSION_ID_RE, TOKEN_RE, readPairing, writePairing } from './state.js
 import { fileLogger, stderrLogger } from './log.js';
 import { startDaemon, isLoopback } from './daemon/server.js';
 import { DaemonClient } from './mcp/daemon-client.js';
-import { createMcpServer, notifyToolsChanged } from './mcp/server.js';
+import { createMcpServer, notifyToolsChanged, threadFromEnv } from './mcp/server.js';
 import { OpenCodeLink, discoverServers } from './mcp/opencode-link.js';
 import {
   defaultModel,
@@ -167,6 +167,7 @@ async function cmdMcp(argv: string[]): Promise<number> {
   server = createMcpServer(daemon, {
     link,
     startBrowser: browserStarter(daemon, statePaths(), parsePort(values.port), logger),
+    defaultThread: threadFromEnv(process.env.LBA_THREAD),
   });
   const transport = new StdioServerTransport();
   transport.onclose = () => {

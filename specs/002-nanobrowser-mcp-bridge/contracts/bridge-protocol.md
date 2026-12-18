@@ -41,6 +41,12 @@ Draft, to be agreed on nanobrowser#381 before the fork's PR. JSON text frames, o
   daemon keeps the last value per thread and forwards it once the thread's session is open, and again when it opens.
 - Daemon → client: `{ "type": "thread.interrupt", "thread" }`: Stop in the side panel; the client ends the terminal
   agent's current turn (OpenCode: `POST /api/session/{id}/interrupt`).
+- `{ "type": "link", "thread" }` / `{ "type": "unlink", "thread" }`: this connection carries the conversation of a
+  thread whose calls another connection makes with the same key (Pi's extension beside the MCP server it starts with
+  `LBA_THREAD`). While linked, the thread's `prompt` and `thread.interrupt` go to this connection, and its
+  `transcript` and `activity` frames count for that thread (activity before the first call is kept). When the
+  thread's session opens, or at `link` if it is already open, the daemon sends this connection `thread.reopened`.
+  The last `link` for a key wins; closing the connection unlinks it.
 
 ## Sessions (one per MCP client)
 - Daemon → extension: `{ "type": "session.open", "session": "<id>", "client": "opencode" }`

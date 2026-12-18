@@ -110,6 +110,13 @@ export const ClientFrameSchema = z.discriminatedUnion('type', [
   }),
   /** The thread's terminal started (busy) or finished a turn, so its conversation shows running or idle. */
   z.object({ type: z.literal('activity'), thread: z.string().min(1).max(128), busy: z.boolean() }),
+  /**
+   * This connection carries the conversation of a thread whose calls come from another connection (a terminal agent's
+   * extension, such as Pi's, beside its MCP server): the thread's prompts and Stop come here, and its transcript and
+   * activity may come from here.
+   */
+  z.object({ type: z.literal('link'), thread: z.string().min(1).max(128) }),
+  z.object({ type: z.literal('unlink'), thread: z.string().min(1).max(128) }),
   /** Whether a prompt from the side panel reached the terminal agent. */
   z.object({
     type: z.literal('prompt.result'),

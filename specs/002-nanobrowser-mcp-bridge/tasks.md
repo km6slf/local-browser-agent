@@ -76,9 +76,13 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
 - [ ] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors
 - [x] T036 Terminal ⇄ side panel: one conversation per OpenCode session, its messages shown in the side panel, and
   messages typed there sent to the terminal session (contracts/bridge-protocol.md, mcp-server.md)
-- [ ] T037 Pi link: a Pi extension that sends the session's messages as the transcript (`message_end`) and takes
+- [x] T037 Pi link: a Pi extension that sends the session's messages as the transcript (`message_end`) and takes
   messages typed in the side panel (`pi.sendUserMessage()`); the package's OpenCode link becomes one client of a
   client-neutral link. Pi already works over MCP without it (README → Pi), tested with Pi 1.9.0
+  (2026-12-18): `dist/pi/extension.js` registers the MCP server per session with `LBA_THREAD` and `link`s the thread
+  on its own daemon connection (new `link`/`unlink` frames: prompts and Stop go to the linked connection, its
+  transcript and activity count for the thread). Tested with a stand-in for Pi's API through the real daemon and MCP
+  server; not yet run in Pi itself (not installed on the test machine)
 - [x] T032 Docs: user guide, OpenCode setup, security model (2026-12-18): `docs/user-guide.md`, `docs/opencode.md`,
   `docs/security.md`
 - [ ] T033 (fork) Rebase on upstream, CI green (SC-006)

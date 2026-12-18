@@ -47,6 +47,8 @@ export class DaemonClient {
   private lastSpawn = 0;
   private reconnectTimer: NodeJS.Timeout | null = null;
   private closed = false;
+  /** Threads this connection carries the conversation of (`link`); said again after each reconnect. */
+  private links = new Set<string>();
 
   constructor(private readonly opts: DaemonClientOptions) {}
 
@@ -82,6 +84,7 @@ export class DaemonClient {
 
   private attach(ws: WebSocket): void {
     this.ws = ws;
+    for (const thread of this.links) ws.send(JSON.stringify({ type: 'link', thread }));
     ws.on('message', (data) => this.onMessage(parseJson(data)));
     ws.on('error', (e) => this.opts.logger.log('warn', 'daemon socket error', { error: e.message }));
     ws.on('close', () => {
@@ -151,6 +154,20 @@ export class DaemonClient {
       (r) => answer(r.ok, r.message),
       (e: unknown) => answer(false, (e as Error).message),
     );
+  }
+
+  /**
+   * Carry the conversation of a thread whose calls another connection makes (with the same thread key): its prompts
+   * and Stop come here, and `transcript` and `activity` from here go to it.
+   */
+  link(thread: string): void {
+    this.links.add(thread);
+    if (this.isConnected) this.ws?.send(JSON.stringify({ type: 'link', thread }));
+  }
+
+  unlink(thread: string): void {
+    if (!this.links.delete(thread)) return;
+    if (this.isConnected) this.ws?.send(JSON.stringify({ type: 'unlink', thread }));
   }
 
   /** A thread's new messages, for its conversation in the side panel. Dropped while the daemon is unreachable. */

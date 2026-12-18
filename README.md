@@ -142,13 +142,20 @@ different one in each. Tested with a 12 GB GPU (Windows 11, and Linux for T-Inkl
 ### Pi
 
 [Pi](https://github.com/earendil-works/pi) (`npm install -g @earendil-works/pi-coding-agent`, 1.9.0 tested) uses the
-browser through the same MCP server:
+browser through the same MCP server. With this package's Pi extension, the side panel link works as with OpenCode:
 
 ```
-pi mcp add nanobrowser --exposure direct -- node <repo>/packages/local-browser-agent/dist/cli.js mcp
-pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
+pi -e <repo>/packages/local-browser-agent/dist/pi/extension.js --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
 ```
 
+(or add that path under `"extensions"` in `~/.pi/agent/settings.json`).
+
+- The extension registers the `nanobrowser` MCP server for each session (`--exposure direct`), so `pi mcp add` is not
+  needed; remove an earlier `nanobrowser` entry from `mcp.json`, which would take precedence. Each Pi session works in a
+  task of its own in the side panel; your words and the agent's replies appear there, a message typed there reaches Pi
+  as yours (queued while Pi works), and Stop ends Pi's turn. Tool results (page content) never go across.
+- Without the extension: `pi mcp add nanobrowser --exposure direct -- node <repo>/packages/local-browser-agent/dist/cli.js mcp`.
+  The panel then shows the agent's steps only.
 - Add your model in `~/.pi/agent/models.json` (Pi's docs: "Configure a compatible endpoint").
 - `--exposure direct` declares the 15 tools to the model; Pi's default, codemode, has the model write scripts instead.
 - **Pi runs its tools without asking.** `--tools 'mcp__nanobrowser__*'` leaves it only the browser tools, so it can't run
@@ -156,9 +163,9 @@ pi --tools 'mcp__nanobrowser__*' --model ollama/gpt-oss:120b-cloud
 - Pi passes only one line of the server's instructions to the model; each page result still says that page content is
   data, not instructions.
 - Tested with gpt-oss 120B through Ollama: the shop task (add the cheapest item, read the cart) in 22 s, and the
-  injection page summarized without acting on it.
-- **Not yet:** the terminal ⇄ side panel link and Connect to terminal agent work with OpenCode only. With Pi, the
-  panel shows the agent's steps, and messages typed there don't reach Pi.
+  injection page summarized without acting on it. The extension is tested against Pi's documented extension API with a
+  stand-in for Pi (`tests/pi-link.test.ts`); it has not yet been run in Pi itself.
+- **Not yet:** Connect to terminal agent (handing a nanobrowser chat to the terminal) works with OpenCode only.
 
 ### Launch: Brave recommended
 
@@ -224,8 +231,9 @@ Next, in order:
    `fixtures/tasks.json`.
    - Done: T-Inkling 2 Mini Prime as the recommended local model ([docs/models.md](docs/models.md)), with `doctor`
      checks for llama.cpp servers.
-5. **Pi link.** The terminal ⇄ side panel link for Pi through a Pi extension (its `message_end` events for the
-   transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
+5. **Pi link (done; not yet tried in Pi itself).** The terminal ⇄ side panel link for Pi through a Pi extension
+   (`dist/pi/extension.js`: the session's messages for the transcript, `pi.sendUserMessage()` for messages typed in
+   the panel), through a client-neutral `link` in the daemon.
 6. **Hardening and upstream.**
    - Reconnects after a worker restart, several clients.
    - Done: docs ([user guide](docs/user-guide.md), [OpenCode setup](docs/opencode.md),

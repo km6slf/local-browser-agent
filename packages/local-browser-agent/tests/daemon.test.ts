@@ -369,6 +369,50 @@ describe('relay', () => {
     ext.close();
   });
 
+  it("gives a linked connection a thread's conversation: transcript, activity, prompts and Stop", async () => {
+    ctx = await setup();
+    const ext = await connectedExtension(ctx);
+    autoSessions(ext);
+    const mcp = client(ctx);
+    const pi = client(ctx);
+    await Promise.all([mcp.opened, pi.opened]);
+    pi.send({ type: 'link', thread: 'pi:s1' });
+    // A turn starts before the first browser call: kept until the call opens the session.
+    pi.send({ type: 'activity', thread: 'pi:s1', busy: true });
+    await sleep(100);
+    mcp.send({ type: 'call', id: '1', tool: 'snapshot', args: {}, thread: 'pi:s1' });
+    const call = await ext.next('call');
+    expect(await ext.next('activity')).toEqual({ type: 'activity', session: call.session, busy: true });
+    // The session opened: the linked connection is asked for the conversation so far, and it goes there.
+    expect(await pi.next('thread.reopened')).toEqual({ type: 'thread.reopened', thread: 'pi:s1' });
+    expect(mcp.has('thread.reopened')).toBe(false);
+    const entries = [{ id: 'e1', role: 'user', text: 'Find a mug' }];
+    pi.send({ type: 'transcript', thread: 'pi:s1', entries });
+    expect(await ext.next('transcript')).toEqual({ type: 'transcript', session: call.session, entries });
+    // Prompts and Stop go to the linked connection, which answers.
+    ext.send({ type: 'prompt', id: 'p1', session: call.session, text: 'Use the blue one' });
+    const prompt = await pi.next('prompt');
+    expect(prompt).toMatchObject({ thread: 'pi:s1', text: 'Use the blue one' });
+    pi.send({ type: 'prompt.result', id: prompt.id, ok: true });
+    expect(await ext.next('prompt.result')).toEqual({ type: 'prompt.result', id: 'p1', ok: true });
+    ext.send({ type: 'interrupt', session: call.session });
+    expect(await pi.next('thread.interrupt')).toEqual({ type: 'thread.interrupt', thread: 'pi:s1' });
+    expect(mcp.has('prompt') || mcp.has('thread.interrupt')).toBe(false);
+    // Linking after the session opened asks for the conversation at once; after unlink, prompts go to the caller.
+    pi.send({ type: 'unlink', thread: 'pi:s1' });
+    ext.send({ type: 'prompt', id: 'p2', session: call.session, text: 'hi' });
+    expect(await mcp.next('prompt')).toMatchObject({ thread: 'pi:s1' });
+    pi.send({ type: 'link', thread: 'pi:s1' });
+    expect(await pi.next('thread.reopened')).toEqual({ type: 'thread.reopened', thread: 'pi:s1' });
+    // The linked connection leaving hands the thread back to the caller.
+    pi.close();
+    await sleep(100);
+    ext.send({ type: 'interrupt', session: call.session });
+    expect(await mcp.next('thread.interrupt')).toEqual({ type: 'thread.interrupt', thread: 'pi:s1' });
+    mcp.close();
+    ext.close();
+  });
+
   it('cancels in-flight calls when the client disconnects', async () => {
     ctx = await setup();
     const ext = await connectedExtension(ctx);

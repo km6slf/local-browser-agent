@@ -139,6 +139,10 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
   /** Every thread by its extension session ID, for prompts from the side panel. */
   const threadsBySession = new Map<string, Thread>();
   const prompts = new Map<string, PendingPrompt>();
+  /** Connections that carry a thread's conversation for the connection that makes its calls, by thread key. */
+  const linkers = new Map<string, ClientConn>();
+  /** A linked thread's activity that came before its first call. */
+  const linkedBusy = new Map<string, boolean>();
   let callSeq = 0;
   let promptSeq = 0;
 
@@ -354,7 +358,31 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     const t = threadsBySession.get(session);
     if (!t || t.client.closed || t.sessionOpenOn !== b || !t.key) return;
     log.log('info', 'stop from the side panel', { session });
-    send(t.client.ws, { type: 'thread.interrupt', thread: t.key });
+    send(talkerOf(t).ws, { type: 'thread.interrupt', thread: t.key });
+  }
+
+  /** Who hears a thread's prompts and Stop: the connection linked to it, else the one that makes its calls. */
+  function talkerOf(t: Thread): ClientConn {
+    const l = t.key ? linkers.get(t.key) : undefined;
+    return l && !l.closed ? l : t.client;
+  }
+
+  /** The thread a linked connection speaks for: the one with that key on a connection that makes calls. */
+  function linkedThread(key: string): Thread | undefined {
+    for (const c of clients) {
+      if (linkers.get(key) === c) continue;
+      const t = c.threads.get(key);
+      if (t) return t;
+    }
+    return undefined;
+  }
+
+  function onLink(c: ClientConn, key: string): void {
+    linkers.set(key, c);
+    log.log('info', 'thread linked', { session: c.sessionId });
+    // Already open in the side panel: the linked connection sends the conversation so far.
+    const t = linkedThread(key);
+    if (t && bridge && t.sessionOpenOn === bridge) send(c.ws, { type: 'thread.reopened', thread: key });
   }
 
   /**
@@ -362,8 +390,16 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
    * the last state is kept and sent when it opens, since a turn's first browser call opens it mid-turn.
    */
   function forwardActivity(c: ClientConn, key: string, busy: boolean): void {
+    let t: Thread | undefined;
+    if (linkers.get(key) === c) {
+      t = linkedThread(key);
+      if (!t) {
+        linkedBusy.set(key, busy);
+        return;
+      }
+    }
     // It can arrive just before the thread's first call does.
-    const t = threadOf(c, key);
+    t ??= threadOf(c, key);
     t.busy = busy;
     const b = bridge;
     if (b && t.sessionOpenOn === b) send(b.ws, { type: 'activity', session: t.sessionId, busy });
@@ -386,9 +422,10 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       prompts.delete(key);
       answer(false, 'The terminal agent did not answer.');
     }, PROMPT_REPLY_MS);
-    prompts.set(key, { id, bridge: b, client: t.client, timer });
+    const to = talkerOf(t);
+    prompts.set(key, { id, bridge: b, client: to, timer });
     log.log('info', 'prompt from the side panel', { session, chars: text.length });
-    send(t.client.ws, { type: 'prompt', id: key, thread: t.key, text });
+    send(to.ws, { type: 'prompt', id: key, thread: t.key, text });
   }
 
   function answerPrompt(c: ClientConn, key: string, ok: boolean, message?: string): void {
@@ -471,6 +508,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
       if (f.type === 'transcript') return forwardTranscript(c, f.thread, f.entries);
       if (f.type === 'activity') return forwardActivity(c, f.thread, f.busy);
       if (f.type === 'prompt.result') return answerPrompt(c, f.id, f.ok, f.message);
+      if (f.type === 'link') return onLink(c, f.thread);
+      if (f.type === 'unlink') {
+        if (linkers.get(f.thread) === c) linkers.delete(f.thread);
+        return;
+      }
       if (f.client && c.clientName === 'mcp') c.clientName = f.client;
       void handleCall(c, f.id, f.tool, f.args, f.thread ?? '');
     });
@@ -481,6 +523,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
     let t = c.threads.get(key);
     if (!t) {
       t = { key, sessionId: key ? randomUUID() : c.sessionId, client: c, sessionOpenOn: null, opening: null };
+      const busy = linkers.get(key) !== c ? linkedBusy.get(key) : undefined;
+      if (busy !== undefined) {
+        t.busy = busy;
+        linkedBusy.delete(key);
+      }
       c.threads.set(key, t);
       threadsBySession.set(t.sessionId, t);
     }
@@ -493,7 +540,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
    * conversation, since the new one starts empty.
    */
   function forwardTranscript(c: ClientConn, key: string, entries: TranscriptEntry[]): void {
-    const t = c.threads.get(key);
+    const t = linkers.get(key) === c ? linkedThread(key) : c.threads.get(key);
     const b = bridge;
     if (!t || !b || entries.length === 0) return;
     if (t.sessionOpenOn !== b) {
@@ -512,6 +559,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
   function onClientClose(c: ClientConn): void {
     c.closed = true;
     clients.delete(c);
+    for (const [key, l] of linkers) {
+      if (l !== c) continue;
+      linkers.delete(key);
+      linkedBusy.delete(key);
+    }
     for (const pc of [...c.calls.values()]) {
       if (pc.timer) clearTimeout(pc.timer);
       pending.delete(pc.extId);
@@ -553,6 +605,9 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<Daemon> {
         t.sessionOpenOn = b;
         t.opening = null;
         if (t.busy !== undefined) send(b.ws, { type: 'activity', session: t.sessionId, busy: t.busy });
+        // A linked connection sends the conversation so far to the new (empty) conversation.
+        const l = t.key ? linkers.get(t.key) : undefined;
+        if (l && l !== t.client && !l.closed) send(l.ws, { type: 'thread.reopened', thread: t.key });
       },
       (e: unknown) => {
         t.opening = null;

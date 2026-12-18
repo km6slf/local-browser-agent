@@ -37,6 +37,11 @@ export interface McpServerOptions {
    * else to why not, which is added to the error.
    */
   startBrowser?: () => Promise<string | null>;
+  /**
+   * The thread of calls whose client names none (`LBA_THREAD`): a terminal agent's extension that carries the thread's
+   * conversation (`link`) starts this server with it, as Pi's does.
+   */
+  defaultThread?: string;
 }
 
 /** The daemon's answers that mean no browser is there at all (not one lost during a call). */
@@ -71,7 +76,8 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const { name, arguments: args } = req.params;
     const client = server.getClientVersion()?.name;
-    const thread = threadOf(req.params._meta);
+    const named = threadOf(req.params._meta);
+    const thread = named ?? options.defaultThread;
     try {
       let r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
       if (noBrowser(r) && options.startBrowser) {
@@ -94,7 +100,7 @@ export function createMcpServer(daemon: DaemonApi, options: McpServerOptions = {
         r = await daemon.call(name, (args ?? {}) as Record<string, unknown>, client, thread);
       }
       // The thread's conversation is open in the side panel now: its messages can follow.
-      if (thread && options.link) void options.link.watch(thread);
+      if (named && options.link) void options.link.watch(named);
       return mapResult(r);
     } catch (e) {
       return errorResult(`${MSG.NO_BROWSER} (${(e as Error).message})`);
@@ -114,4 +120,9 @@ export function threadOf(meta: unknown): string | undefined {
 /** Tell the client the tool list changed; ignored before the client has connected. */
 export function notifyToolsChanged(server: Server): void {
   server.sendToolListChanged().catch(() => {});
+}
+
+/** `LBA_THREAD`, if it is a usable thread key (what the daemon accepts). */
+export function threadFromEnv(v: string | undefined): string | undefined {
+  return v && v.length <= 128 && !/[\u0000-\u001f]/.test(v) ? v : undefined;
 }
