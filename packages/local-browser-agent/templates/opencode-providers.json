@@ -1,6 +1,19 @@
 {
-  "$comment": "Examples to merge into ~/.config/opencode/opencode.json (OpenCode 2.5): LM Studio and Ollama as OpenAI-compatible providers. Use the model ids your server lists (lms ps, ollama list) and set limit.context to the context the server really runs with. Run OpenCode with --model lmstudio/<id> or ollama/<id>, or set \"model\".",
+  "$comment": "Examples to merge into ~/.config/opencode/opencode.json (OpenCode 2.5): T-Inkling (llama.cpp), LM Studio and Ollama as OpenAI-compatible providers. Use the model ids your server lists (llama-server --alias, lms ps, ollama list) and set limit.context to the context the server really runs (llama.cpp: per slot, -c divided by -np). Run OpenCode with --model tinkling/<id>, lmstudio/<id> or ollama/<id>, or set \"model\".",
   "providers": {
+    "tinkling": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "T-Inkling (llama.cpp, local)",
+      "settings": { "baseURL": "http://127.0.0.1:8080/v1", "apiKey": "none" },
+      "models": {
+        "t-inkling-2-mini-prime": {
+          "name": "T-Inkling 2 Mini Prime v1.1",
+          "type": "chat",
+          "capabilities": { "tools": true, "input": ["text", "image"], "output": ["text"], "reasoning": { "supported": true } },
+          "limit": { "context": 65536, "input": 57344, "output": 8192 }
+        }
+      }
+    },
     "lmstudio": {
       "package": "@opencode/ai/providers/openai-compatible",
       "name": "LM Studio (local)",

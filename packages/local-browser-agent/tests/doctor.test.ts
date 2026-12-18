@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   defaultModel,
@@ -118,6 +119,78 @@ describe('doctor: model server', () => {
       'ok Context window',
       'info Images',
     ]);
+  });
+});
+
+describe('doctor: T-Inkling on llama.cpp', () => {
+  const tinkling = {
+    providerId: 'tinkling',
+    modelId: 't-inkling-2-mini-prime',
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    declaredContext: 65536,
+  };
+  const listed = {
+    status: 200,
+    body: { data: [{ id: 't-inkling-2-mini-prime', owned_by: 'llamacpp', meta: { n_ctx: 65536, n_ctx_train: 1048576 } }] },
+  };
+  const props = (n_ctx: number, slots: number, vision: boolean, temperature = 0.6) => ({
+    status: 200,
+    body: {
+      total_slots: slots,
+      model_path: '/models/T-Inkling-2-Mini-Prime.gguf',
+      modalities: { vision },
+      default_generation_settings: { n_ctx, params: { temperature, top_p: 1, top_k: 0, min_p: 0 } },
+    },
+  });
+
+  it('reads the provider template: T-Inkling as the default model, with its 64K context', () => {
+    const template = JSON.parse(readFileSync(new URL('../templates/opencode-providers.json', import.meta.url), 'utf8'));
+    expect(defaultModel({ ...template, model: 'tinkling/t-inkling-2-mini-prime' })).toEqual({
+      providerId: 'tinkling',
+      modelId: 't-inkling-2-mini-prime',
+      baseUrl: 'http://127.0.0.1:8080/v1',
+      apiKey: 'none',
+      declaredContext: 65536,
+    });
+  });
+
+  it('passes the tested setup: 64K per slot, images, tool calls', async () => {
+    const fetch = fakeFetch({
+      'http://127.0.0.1:8080/v1/models': listed,
+      'http://127.0.0.1:8080/props': props(65536, 1, true),
+      'http://127.0.0.1:8080/v1/chat/completions': { status: 200, body: {} },
+    });
+    const checks = await modelChecks(tinkling, fetch);
+    expect(checks.map((c) => `${c.level} ${c.name}`)).toEqual([
+      'ok Model tinkling/t-inkling-2-mini-prime',
+      'ok Context window',
+      'ok Images',
+      'ok Tool calls',
+    ]);
+  });
+
+  it('compares the context per slot, and flags a small one, no --jinja, no images and other sampling', async () => {
+    const fetch = fakeFetch({
+      'http://127.0.0.1:8080/v1/models': listed,
+      'http://127.0.0.1:8080/props': props(16384, 4, false, 1),
+      'http://127.0.0.1:8080/v1/chat/completions': {
+        status: 500,
+        body: { error: { code: 500, message: 'tools param requires --jinja flag' } },
+      },
+    });
+    const checks = await modelChecks(tinkling, fetch);
+    expect(checks.map((c) => `${c.level} ${c.name}`)).toEqual([
+      'ok Model tinkling/t-inkling-2-mini-prime',
+      'warn Context window',
+      'info Slots',
+      'warn Context window',
+      'info Images',
+      'fail Tool calls',
+      'info Sampling',
+    ]);
+    expect(checks[1]!.detail).toBe('declared 65536, the server runs 16384');
+    expect(checks[5]!.fix).toMatch(/--jinja/);
+    expect(checks[6]!.detail).toMatch(/temperature 1/);
   });
 });
 

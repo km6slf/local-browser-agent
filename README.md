@@ -2,7 +2,8 @@
 
 Lets **OpenCode** (and other MCP clients) use a real web browser through
 [nanobrowser](https://github.com/nanobrowser/nanobrowser), with the AI model of your choice
-powering both: Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-compatible server.
+powering both: [T-Inkling 2 Mini Prime](docs/models.md#t-inkling-2-mini-prime-recommended-local-model) on llama.cpp,
+Strata, LM Studio, Ollama (local or cloud models), or any OpenAI-compatible server.
 
 **Community:** questions, results and help on [Discord](https://discord.gg/weAmrTWFkW).
 
@@ -57,7 +58,8 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
     this way.
 - **Pairing:** turn on Settings → Outside agents in nanobrowser, copy the token, run `local-browser-agent pair <token>`.
 - **`doctor`** checks the daemon, pairing, the connected browser, OpenCode's registration and browser agent, the model
-  server (answering, the declared context against the served one, Strata's image support), whether Ollama accepts the
+  server (answering, the declared context against the served one, Strata's image support; for llama.cpp servers such
+  as T-Inkling's, the context per slot, images, `--jinja` and sampling), whether Ollama accepts the
   paired extension, and the terminal ⇄ panel link, each with its fix.
 - **Tests:**
   - nanobrowser's own suite (976 tests) passes with the bridge.
@@ -105,14 +107,18 @@ Not yet done: acceptance on a clean machine.
 ## Models
 
 nanobrowser's own agent and OpenCode each have their own model settings: set up the same server in both, or a
-different one in each. Tested on Windows 11 with a 12 GB GPU:
+different one in each. Tested with a 12 GB GPU (Windows 11, and Linux for T-Inkling):
 
 | Server | nanobrowser: Settings → Providers | OpenCode | Tested with |
 | --- | --- | --- | --- |
+| T-Inkling (llama.cpp) | OpenAI-compatible, `http://127.0.0.1:8080/v1` | [opencode-providers.json](packages/local-browser-agent/templates/opencode-providers.json) | T-Inkling 2 Mini Prime v1.1, 64K, RTX 4070 (Linux) |
 | Strata | OpenAI-compatible, `http://127.0.0.1:8080/v1` | `strata connect opencode` | Qwen4-35B-A3B, 128K |
 | LM Studio | LM Studio, `http://localhost:1234` | [opencode-providers.json](packages/local-browser-agent/templates/opencode-providers.json) | Gemma 4 12B, 32K |
 | Ollama | Ollama, `http://localhost:11434` | [opencode-providers.json](packages/local-browser-agent/templates/opencode-providers.json) | gpt-oss 120B (cloud) |
 
+- **T-Inkling 2 Mini Prime is the recommended local model:** 8.0 GB, images through its adapter, and tool calling at
+  least as good as Inkling 2 Mini Prime's. It needs TernaryNet's llama.cpp fork, `--jinja` and a 64K context; on a
+  12 GB GPU add `-ub 256`. Serving it, and setting it up in OpenCode and nanobrowser: [docs/models.md](docs/models.md).
 - **Ollama refuses browser extensions** unless `OLLAMA_ORIGINS` allows them: nanobrowser's runs fail with 403. Set
   `OLLAMA_ORIGINS` to `chrome-extension://<extension id>` (the extensions page shows the id, and so does nanobrowser's
   error; separate several with commas; `chrome-extension://*` allows every extension), then quit Ollama from its tray
@@ -209,6 +215,8 @@ Next, in order:
 4. **One local model for both.** Measure Strata's conversation cache when OpenCode and nanobrowser's own agent take
    turns. Add `doctor` (model endpoint, image support, cache, bridge, pairing) and a live suite over
    `fixtures/tasks.json`.
+   - Done: T-Inkling 2 Mini Prime as the recommended local model ([docs/models.md](docs/models.md)), with `doctor`
+     checks for llama.cpp servers.
 5. **Pi link.** The terminal ⇄ side panel link for Pi through a Pi extension (its `message_end` events for the
    transcript, `pi.sendUserMessage()` for messages typed in the panel), with the package's link made client-neutral.
 6. **Hardening and upstream.**

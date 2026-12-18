@@ -204,7 +204,9 @@ export async function modelChecks(target: ModelTarget | null, fetch: Fetch): Pro
         name,
         level: 'fail',
         detail: `${target.baseUrl} does not answer (${(e as Error).message})`,
-        fix: 'Start the model server (Strata: `strata runtime start --profile <profile>`; LM Studio: `lms server start`).',
+        fix:
+          'Start the model server (Strata: `strata runtime start --profile <profile>`; LM Studio: `lms server start`; ' +
+          "T-Inkling: the fork's llama-server, as in docs/models.md).",
       },
     ];
   }
@@ -230,9 +232,13 @@ export async function modelChecks(target: ModelTarget | null, fetch: Fetch): Pro
     return checks;
   }
   if (!checks.length) checks.push({ name, level: 'ok', detail: `${target.baseUrl} lists it` });
-  const served = [entry.max_model_len, entry.context_length, entry.max_context_length].find(
-    (n): n is number => typeof n === 'number' && n > 0,
-  );
+  // llama.cpp's server (T-Inkling's, for one) states its context per slot on /props, not in the model list.
+  const llama = entry.owned_by === 'llamacpp' ? await llamaCppChecks(fetch, target) : null;
+  const served =
+    llama?.slotContext ??
+    [entry.max_model_len, entry.context_length, entry.max_context_length].find(
+      (n): n is number => typeof n === 'number' && n > 0,
+    );
   if (served && target.declaredContext && served !== target.declaredContext) {
     checks.push({
       name: 'Context window',
@@ -246,6 +252,7 @@ export async function modelChecks(target: ModelTarget | null, fetch: Fetch): Pro
   } else if (served && target.declaredContext) {
     checks.push({ name: 'Context window', level: 'ok', detail: `${served} tokens, as declared` });
   }
+  if (llama) checks.push(...llama.checks);
   // Strata reports what it serves on /health, images included.
   if (entry.owned_by === 'strata') {
     try {
@@ -263,6 +270,106 @@ export async function modelChecks(target: ModelTarget | null, fetch: Fetch): Pro
     }
   }
   return checks;
+}
+
+/** T-Inkling's sampling settings (its model card): llama.cpp's server uses them for requests that set none. */
+export const T_INKLING_SAMPLING = { temperature: 0.6, top_p: 1, top_k: 0, min_p: 0 } as const;
+
+/**
+ * A llama.cpp server (`llama-server`, as T-Inkling runs on TernaryNet's fork): its context per slot and its slots,
+ * images (`--mmproj`), tool calls (`--jinja`) and, for T-Inkling, the context agents need and its sampling settings.
+ */
+async function llamaCppChecks(fetch: Fetch, target: ModelTarget): Promise<{ slotContext?: number; checks: Check[] }> {
+  const root = target.baseUrl.replace(/\/v1$/, '');
+  const checks: Check[] = [];
+  let props: Json | null = null;
+  try {
+    props = obj((await getJson(fetch, `${root}/props`)).body);
+  } catch {
+    /* an older server, or a proxy in front of it */
+  }
+  const settings = obj(props?.default_generation_settings);
+  const slotContext = typeof settings?.n_ctx === 'number' && settings.n_ctx > 0 ? settings.n_ctx : undefined;
+  const slots = typeof props?.total_slots === 'number' ? props.total_slots : undefined;
+  const inkling = /inkling/i.test(target.modelId) || /inkling/i.test(String(props?.model_path ?? ''));
+  if (slots && slots > 1 && slotContext) {
+    checks.push({
+      name: 'Slots',
+      level: 'info',
+      detail: `${slots} slots of ${slotContext} tokens each (-c is shared by -np): each conversation gets one slot`,
+    });
+  }
+  if (inkling && slotContext && slotContext < 32_768) {
+    checks.push({
+      name: 'Context window',
+      level: 'warn',
+      detail: `${slotContext} tokens per slot: OpenCode's prompt and the browser tools alone take about 15K`,
+      fix: 'Serve T-Inkling with at least 32K per slot: -c 65536 -np 1 (64K, as its card advises for agents) or -c 65536 -np 2.',
+    });
+  }
+  const modalities = obj(props?.modalities);
+  if (modalities?.vision === true) checks.push({ name: 'Images', level: 'ok', detail: 'the server reads images (--mmproj)' });
+  else if (modalities?.vision === false) {
+    checks.push({
+      name: 'Images',
+      level: 'info',
+      detail: 'no image adapter loaded: screenshots reach the model as text only',
+      fix: inkling
+        ? 'Add --mmproj mmproj-Inkling-2-Mini-Q8_0.gguf (about 0.35 GB more) to let the model see screenshots.'
+        : 'Load the model\'s --mmproj file to let it see screenshots.',
+    });
+  }
+  // Tool calls need --jinja: without it, a request with tools fails at once ("tools param requires --jinja flag"),
+  // before any token is generated.
+  try {
+    const response = await fetch(`${target.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(target.apiKey ? { Authorization: `Bearer ${target.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: target.modelId,
+        messages: [{ role: 'user', content: 'ok' }],
+        tools: [{ type: 'function', function: { name: 'noop', parameters: { type: 'object', properties: {} } } }],
+        max_tokens: 1,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      let message = '';
+      try {
+        message = String(obj(obj(await response.json())?.error)?.message ?? '');
+      } catch {
+        /* not JSON */
+      }
+      if (/jinja/i.test(message)) {
+        checks.push({
+          name: 'Tool calls',
+          level: 'fail',
+          detail: 'the server refuses tools: it was started without --jinja',
+          fix: 'Start llama-server with --jinja; the browser tools are tool calls.',
+        });
+      }
+    } else checks.push({ name: 'Tool calls', level: 'ok', detail: 'the server takes tools (--jinja)' });
+  } catch {
+    /* answered above; a timeout here says nothing about tools */
+  }
+  const params = obj(settings?.params);
+  if (inkling && params) {
+    const off = (Object.keys(T_INKLING_SAMPLING) as (keyof typeof T_INKLING_SAMPLING)[]).filter(
+      (key) => typeof params[key] === 'number' && Math.abs((params[key] as number) - T_INKLING_SAMPLING[key]) > 1e-3,
+    );
+    if (off.length) {
+      checks.push({
+        name: 'Sampling',
+        level: 'info',
+        detail: `the server's defaults differ from T-Inkling's tested settings (${off.map((k) => `${k} ${String(params[k])}`).join(', ')})`,
+        fix: 'Start it with --temp 0.6 --top-p 1.0 --top-k 0 --min-p 0.0, as its run scripts do.',
+      });
+    }
+  }
+  return { ...(slotContext ? { slotContext } : {}), checks };
 }
 
 /** Whether the server generates for this model name: a one-token request. */
