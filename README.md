@@ -96,7 +96,7 @@ Not yet done: acceptance on a clean machine; the model and app setup on Windows 
      `browser` agent to OpenCode's global config, backing the file up first. Running it again changes nothing, and
      `uninstall` removes what it added.
 3. **The model:** in a terminal `install` asks which local model to use: **T-Inkling 2 Mini Prime** (recommended;
-   8.4 GB, fits a 12 GB GPU at 64K, reads images), **T-Qwen4 35B-A3B** (32 GB, needs 32 GB+ RAM and a GPU of 10 GB+
+   8.4 GB, fits a 12 GB GPU at 64K, or an 8 GB GPU with part of it in system RAM; reads images), **T-Qwen4 35B-A3B** (32 GB, needs 32 GB+ RAM and a GPU of 10 GB+
    or experts offloaded to RAM, text only), a server you already run (its address), or none. Or give
    `--model t-inkling|t-qwen4|none|<url>`. It downloads the model (pinned SHA-256), starts its server and sets it up
    in OpenCode (provider, context per slot, default model after asking) and for nanobrowser's own agent.

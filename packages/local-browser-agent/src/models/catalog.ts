@@ -29,7 +29,7 @@ export const MODELS: Record<ManagedModel, ModelInfo> = {
     about: [
       'Recommended. 8.4 GB download (model 8.0 GB + image adapter 0.35 GB). Reads images.',
       'Fits a 12 GB NVIDIA GPU with the 64K context agents need (about 11 GB used); a 16 GB GPU has room to spare.',
-      'Smaller GPUs keep part of it in system RAM (slower); without a GPU it runs on the CPU (slow).',
+      'An 8 GB GPU also runs 64K: part of it goes to system RAM (about 10-15 tok/s, prompts still read on the GPU); without a GPU it runs on the CPU (slow).',
       'Set up by its own launcher (tinkling.py, needs Python 3.9+), with its prebuilt server for your system.',
     ],
   },

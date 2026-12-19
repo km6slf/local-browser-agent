@@ -7,12 +7,12 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { Sys } from './sys.js';
 
-const COMMIT = '40e45cf3641b49bf5e29ceb5c50ad92ce455c5d3';
+const COMMIT = 'aadb26834ba76007980f433f6e087c753a7c1550';
 
 export const LAUNCHER = {
   repo: 'km6slf/T-Inkling-2-Mini-Prime',
   commit: COMMIT,
-  sha256: 'f4b87d5ae177d1eaa063c1af747283c7d370f80f650f8e1071d900a6da526417',
+  sha256: '12817680c2fdeb87679294014d15c5e186310a4609712f85efa67576ef2e7c7b',
   url: `https://raw.githubusercontent.com/km6slf/T-Inkling-2-Mini-Prime/${COMMIT}/tinkling.py`,
   /** The release of prebuilt servers the launcher downloads from. */
   runnerRelease: 'runner-inkling-v1.1-93375f4',
