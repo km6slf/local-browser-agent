@@ -215,10 +215,6 @@ async function connectOpenClaw(p: ModelProvider, mcp: McpEntry, o: ConnectOption
   if (/not found|undefined|no value|unset|error|^null$/i.test(current)) current = '';
   const ref = `${p.providerId}/${p.modelId}`;
   const pl = plan(p.context);
-  // OpenClaw's own browser tool next to nanobrowser's: the model took it (and OpenClaw's policy blocks local pages).
-  // Off, unless the user set it either way.
-  const browser = lastLine(claw(['config', 'get', 'browser.enabled']).stdout);
-  const ownBrowserUnset = !/^(true|false)$/.test(browser);
   const defaults: Json = { compaction: { enabled: true, notifyUser: true, keepRecentTokens: 4000 } };
   const makeDefault = await decideDefault('OpenClaw', current, ref, o);
   if (makeDefault) defaults.model = { primary: ref };
@@ -249,7 +245,11 @@ async function connectOpenClaw(p: ModelProvider, mcp: McpEntry, o: ConnectOption
     },
     agents: { defaults },
     update: { checkOnStart: false },
-    ...(ownBrowserUnset ? { browser: { enabled: false } } : {}),
+    // For this provider only (the user's other models keep their tools): OpenClaw's `coding` tool profile, which
+    // includes MCP servers and leaves out most of its catalogue (a 41K-token prompt otherwise, on a 64K model), and
+    // without OpenClaw's own browser tool, which the model took instead of nanobrowser's (and which OpenClaw's
+    // policy blocks for local pages; the model even turned browser.enabled back on).
+    tools: { byProvider: { [p.providerId]: { profile: 'coding', deny: ['browser'] } } },
     mcp: { servers: { nanobrowser: { command: mcp.command, args: mcp.args, ...(mcp.env ? { env: mcp.env } : {}) } } },
   };
   const tmpDir = mkdtempSync(join(tmpdir(), 'lba-openclaw-'));
@@ -266,7 +266,7 @@ async function connectOpenClaw(p: ModelProvider, mcp: McpEntry, o: ConnectOption
       kept || !copy
         ? [
             `set ${ref} (${pl.ctx} tokens)${makeDefault ? ' as the default model' : ''} and the nanobrowser MCP server`,
-            ...(ownBrowserUnset ? ["turned OpenClaw's own browser off, so nanobrowser is its browser (openclaw config set browser.enabled true turns it back on)"] : []),
+            `for ${p.providerId} only: the coding tool profile without OpenClaw's own browser (tools.byProvider.${p.providerId})`,
           ]
         : [],
     backup: kept,

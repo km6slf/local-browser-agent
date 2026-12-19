@@ -182,7 +182,7 @@ describe('setting an app up', () => {
     await expect(connectHarness('hermes', inkling, { sys: failing, opencodeConfig: '', cliPath: CLI })).rejects.toThrow(/hermes config set model.default failed: unknown key/);
   });
 
-  it('OpenClaw: one `openclaw config patch`, its own browser off unless the user set it', async () => {
+  it('OpenClaw: one `openclaw config patch`; for this provider the coding tools without its own browser', async () => {
     const cfg = join(dir, 'openclaw.json');
     writeFileSync(cfg, '{}');
     let patch: Record<string, any> = {};
@@ -202,24 +202,23 @@ describe('setting an app up', () => {
     expect(patch.models.providers.tqwen4).toMatchObject({ baseUrl: 'http://127.0.0.1:8080/v1', api: 'openai-completions' });
     expect(patch.models.providers.tqwen4.models[0]).toMatchObject({ id: 't-qwen4-35b-a3b', contextWindow: 98304, contextTokens: 69795, maxTokens: 12288, input: ['text'] });
     expect(patch.agents.defaults.model).toEqual({ primary: 'tqwen4/t-qwen4-35b-a3b' });
-    expect(patch.browser).toEqual({ enabled: false });
+    expect(patch.tools).toEqual({ byProvider: { tqwen4: { profile: 'coding', deny: ['browser'] } } });
     expect(patch.mcp.servers.nanobrowser).toEqual({ command: 'node', args: [CLI, 'mcp'] });
     expect(c.run).toEqual(['openclaw', 'tui', '--local']);
-    expect(c.changes[1]).toMatch(/turned OpenClaw's own browser off/);
+    expect(c.changes[1]).toMatch(/for tqwen4 only: the coding tool profile without OpenClaw's own browser/);
     expect(existsSync(c.backup!)).toBe(true);
-    // The user's choices: their default model and their browser setting stay.
+    // The user's default model stays.
     const kept = fakeSys({
       run: (_cmd, args) => {
         const a = args.join(' ');
         if (a === 'config get agents.defaults.model.primary') return { stdout: 'ollama/qwen3\n' };
-        if (a === 'config get browser.enabled') return { stdout: 'true\n' };
         if (a.startsWith('config patch')) patch = JSON.parse(readFileSync(args[3]!, 'utf8'));
         return undefined;
       },
     });
     await connectHarness('openclaw', inkling, { sys: kept, opencodeConfig: '', cliPath: CLI });
     expect(patch.agents.defaults.model).toBeUndefined();
-    expect(patch.browser).toBeUndefined();
+    expect(patch.tools.byProvider.tinkling.deny).toEqual(['browser']);
   });
 
   it('uninstall removes the nanobrowser server from Hermes and OpenClaw', () => {
