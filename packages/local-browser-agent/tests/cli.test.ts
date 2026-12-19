@@ -104,6 +104,31 @@ describe.skipIf(!built)('cli (dist)', () => {
     expect(readFileSync(config, 'utf8')).toBe('{ not json');
   });
 
+  it('install takes --model (none here; not a model: refused before anything changes) and model status says what is set up', () => {
+    const config = join(dir, 'model-opencode.json');
+    const ext = join(dir, 'ext-model');
+    mkdirSync(ext);
+    writeFileSync(join(ext, 'manifest.json'), '{}');
+    writeFileSync(config, '{}');
+    const state = join(dir, 'model-state');
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [CLI, ...args], { env: { ...env, LBA_STATE_DIR: state }, encoding: 'utf8' });
+    const bad = run('install', '--config', config, '--extension', ext, '--model', 'gpt-9');
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toMatch(/--model: expected t-inkling, t-qwen4, none or the address/);
+    expect(readFileSync(config, 'utf8')).toBe('{}');
+    // Not in a terminal and no --model: nothing is asked or downloaded.
+    const quiet = run('install', '--config', config, '--extension', ext);
+    expect(quiet.status).toBe(0);
+    expect(quiet.stdout).toMatch(/Model: none set up \(in a terminal `install` asks; or give --model/);
+    const none = run('install', '--model', 'none');
+    expect(none.stdout).toMatch(/Model: none set up; OpenCode's model is as it was/);
+    expect(run('model', 'status').stdout).toMatch(/No model set up by local-browser-agent/);
+    expect(run('model', 'stop').stdout).toMatch(/No model server started by local-browser-agent is running/);
+    expect(run('model', 'use', 'gpt-9').status).toBe(2);
+    expect(run('--help').stdout).toMatch(/--model t-inkling\|t-qwen4\|none\|<url>/);
+  });
+
   it('doctor fails with the fixes when nothing is set up', () => {
     const r = spawnSync(process.execPath, [CLI, 'doctor', '--port', '1'], {
       env: { ...env, OPENCODE_CONFIG: join(dir, 'none.json'), XDG_STATE_HOME: join(dir, 'no-state') },

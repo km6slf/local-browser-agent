@@ -275,6 +275,9 @@ export async function modelChecks(target: ModelTarget | null, fetch: Fetch): Pro
 /** T-Inkling's sampling settings (its model card): llama.cpp's server uses them for requests that set none. */
 export const T_INKLING_SAMPLING = { temperature: 0.6, top_p: 1, top_k: 0, min_p: 0 } as const;
 
+/** T-Qwen4's sampling settings, as benchmarked (its model card). */
+export const T_QWEN4_SAMPLING = { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 } as const;
+
 /**
  * A llama.cpp server (`llama-server`, as T-Inkling runs on TernaryNet's fork): its context per slot and its slots,
  * images (`--mmproj`), tool calls (`--jinja`) and, for T-Inkling, the context agents need and its sampling settings.
@@ -292,6 +295,12 @@ async function llamaCppChecks(fetch: Fetch, target: ModelTarget): Promise<{ slot
   const slotContext = typeof settings?.n_ctx === 'number' && settings.n_ctx > 0 ? settings.n_ctx : undefined;
   const slots = typeof props?.total_slots === 'number' ? props.total_slots : undefined;
   const inkling = /inkling/i.test(target.modelId) || /inkling/i.test(String(props?.model_path ?? ''));
+  const qwen4 = /t-qwen4/i.test(target.modelId) || /t-qwen4/i.test(String(props?.model_path ?? ''));
+  const known = inkling
+    ? { name: 'T-Inkling', sampling: T_INKLING_SAMPLING, flags: '--temp 0.6 --top-p 1.0 --top-k 0 --min-p 0.0' }
+    : qwen4
+      ? { name: 'T-Qwen4', sampling: T_QWEN4_SAMPLING, flags: '--temp 1.0 --top-p 0.95 --top-k 20 --min-p 0' }
+      : null;
   if (slots && slots > 1 && slotContext) {
     checks.push({
       name: 'Slots',
@@ -299,12 +308,14 @@ async function llamaCppChecks(fetch: Fetch, target: ModelTarget): Promise<{ slot
       detail: `${slots} slots of ${slotContext} tokens each (-c is shared by -np): each conversation gets one slot`,
     });
   }
-  if (inkling && slotContext && slotContext < 32_768) {
+  if (known && slotContext && slotContext < 32_768) {
     checks.push({
       name: 'Context window',
       level: 'warn',
       detail: `${slotContext} tokens per slot: OpenCode's prompt and the browser tools alone take about 15K`,
-      fix: 'Serve T-Inkling with at least 32K per slot: -c 65536 -np 1 (64K, as its card advises for agents) or -c 65536 -np 2.',
+      fix: inkling
+        ? 'Serve T-Inkling with at least 32K per slot: -c 65536 -np 1 (64K, as its card advises for agents) or -c 65536 -np 2.'
+        : 'Serve T-Qwen4 with at least 32K per slot (start.ps1 and `model start` size it to the GPU: close other GPU programs).',
     });
   }
   const modalities = obj(props?.modalities);
@@ -356,16 +367,17 @@ async function llamaCppChecks(fetch: Fetch, target: ModelTarget): Promise<{ slot
     /* answered above; a timeout here says nothing about tools */
   }
   const params = obj(settings?.params);
-  if (inkling && params) {
-    const off = (Object.keys(T_INKLING_SAMPLING) as (keyof typeof T_INKLING_SAMPLING)[]).filter(
-      (key) => typeof params[key] === 'number' && Math.abs((params[key] as number) - T_INKLING_SAMPLING[key]) > 1e-3,
+  if (known && params) {
+    const sampling: Record<string, number> = known.sampling;
+    const off = Object.keys(sampling).filter(
+      (key) => typeof params[key] === 'number' && Math.abs((params[key] as number) - sampling[key]!) > 1e-3,
     );
     if (off.length) {
       checks.push({
         name: 'Sampling',
         level: 'info',
-        detail: `the server's defaults differ from T-Inkling's tested settings (${off.map((k) => `${k} ${String(params[k])}`).join(', ')})`,
-        fix: 'Start it with --temp 0.6 --top-p 1.0 --top-k 0 --min-p 0.0, as its run scripts do.',
+        detail: `the server's defaults differ from ${known.name}'s tested settings (${off.map((k) => `${k} ${String(params[k])}`).join(', ')})`,
+        fix: `Start it with ${known.flags}, as its run scripts do.`,
       });
     }
   }
@@ -431,4 +443,41 @@ export function formatChecks(checks: Check[]): string {
   return checks
     .map((c) => `[${mark[c.level]}] ${c.name}: ${c.detail}${c.fix && c.level !== 'ok' ? `\n       → ${c.fix}` : ''}`)
     .join('\n');
+}
+
+/** The model `install` set up: its server answers, and OpenCode's default model is it. */
+export async function localModelChecks(
+  model: { choice: string; providerId: string; modelId: string; baseUrl: string; start?: unknown },
+  openCodeDefault: string | null,
+  fetch: Fetch,
+): Promise<Check[]> {
+  const ref = `${model.providerId}/${model.modelId}`;
+  const checks: Check[] = [];
+  let answers = false;
+  try {
+    answers = (await fetch(`${model.baseUrl.replace(/\/v1$/, '')}/health`, { signal: AbortSignal.timeout(3_000) })).status === 200;
+  } catch {
+    /* not running */
+  }
+  checks.push(
+    answers
+      ? { name: 'Local model', level: 'ok', detail: `${ref} answers at ${model.baseUrl}` }
+      : {
+          name: 'Local model',
+          level: 'warn',
+          detail: `${ref} (set up by install) does not answer at ${model.baseUrl}`,
+          fix: model.start
+            ? '`local-browser-agent model start` starts it (`launch` does too); `model status` shows its log.'
+            : 'Start that server; or set up another: `local-browser-agent model use <model>`.',
+        },
+  );
+  if (openCodeDefault !== ref) {
+    checks.push({
+      name: 'Local model',
+      level: 'info',
+      detail: `OpenCode's default model is ${openCodeDefault ?? 'not set'}; nanobrowser's own agent gets ${ref} at launch`,
+      fix: `To use it in OpenCode too: "model": "${ref}", or run opencode --model ${ref}.`,
+    });
+  }
+  return checks;
 }

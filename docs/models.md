@@ -4,6 +4,64 @@ nanobrowser's own agent (the side panel) and OpenCode each have their own model 
 both, or a different one in each. The [README](../README.md#models) has the table of tested servers; this page has the
 details for serving a local model.
 
+## Set up by `install`
+
+`install` asks which model OpenCode and nanobrowser's own agent should use (or take `--model`), downloads it, starts
+its server and sets both up:
+
+| | T-Inkling 2 Mini Prime v1.1 (recommended) | T-Qwen4 35B-A3B |
+|---|---|---|
+| Download | 8.4 GB (model 8.0 GB, image adapter 0.35 GB) | 32 GB (two files) |
+| GPU memory | about 11 GB at 64K with images: fits a 12 GB NVIDIA GPU; smaller GPUs keep part of it in RAM (slower) | about 10-11 GB at 96K; smaller GPUs keep some experts in RAM (slower) |
+| System RAM | a few GB | 32 GB or more (its 21.8 GB table stays in RAM) |
+| Images | yes | no (text only) |
+| Context `install` sets up | 64K | the largest that fits the free GPU memory, 32K-96K |
+| Port | 8080 | 8070 |
+
+```
+node dist/cli.js install                          # asks (in a terminal)
+node dist/cli.js install --model t-inkling        # or t-qwen4, none, or http://127.0.0.1:1234/v1 (a server you run)
+node dist/cli.js model status                     # what is set up, whether it answers, its context and images
+node dist/cli.js model use t-qwen4                # switch (stops the other model's server first: one GPU, one model)
+node dist/cli.js model start | model stop         # its server (launch starts it too when it is not running)
+```
+
+What it does:
+
+- **T-Inkling:** fetches the model's own launcher, [`tinkling.py`](https://github.com/km6slf/T-Inkling-2-Mini-Prime)
+  (one Python file; Python 3.9 or later), from its repository at a pinned commit and checks its SHA-256, then runs it:
+  `tinkling.py download` gets the model, the image adapter and a prebuilt `llama-server` of TernaryNet's fork for your
+  system (SHA-256 checked), and `tinkling.py launch` places the model on your GPU(s) and starts the server at 64K with
+  images, on 127.0.0.1 only. Its files stay in the launcher's folder (`TINKLING_HOME`, else
+  `~/.local/share/t-inkling` or `%LOCALAPPDATA%\T-Inkling`), so `tinkling.py` itself uses the same downloads.
+  - The prebuilt servers are release `runner-inkling-v1.1-93375f4` of the model's repository. Until it is published,
+    or with your own build: `--server <path to llama-server>`. Files you already have: `--model-file`, `--mmproj`.
+- **T-Qwen4, Windows:** uses the maintainer's [t-qwen4-windows](https://github.com/km6slf/t-qwen4-windows) scripts:
+  `start.ps1`, `common.ps1`, `stop.ps1` and `context-relay.py`, fetched at a pinned commit (SHA-256 checked), and its
+  prebuilt server zip (RTX 20-50, CUDA 13 runtime included: needs an NVIDIA driver 580 or newer), into
+  `%LOCALAPPDATA%\T-Qwen4\t-qwen4-windows`; the model goes into its `models` folder. Already have that repository set
+  up? `--tqwen4-dir <folder>` uses it as it is. `start.ps1 -Detach` sizes the context and the experts kept in RAM to
+  the free GPU memory and starts llama-server with the continuation relay in front (8070; the server itself on 8071).
+  It needs Python 3.10 or later for the relay.
+- **T-Qwen4, Linux:** downloads the two files from Hugging Face at a pinned revision (sizes and SHA-256 checked,
+  resumable) into `~/.local/share/t-qwen4/models` (or `--model-dir` with files you have; they are checked once),
+  builds TernaryNet's llama.cpp fork (tag `t-qwen4-v1.1-7e92780`; needs git, cmake, a C++ compiler and the CUDA
+  toolkit) unless you give `--server`, and starts llama-server with `start.ps1`'s settings and sizing (f16 KV cache, the
+  table in RAM, `--cache-ram 8192`, its sampling), without the relay.
+- **OpenCode:** adds the provider (`tinkling`, `tqwen4`, or `local-server` for an address you gave) with the context
+  the server reports per slot, makes it the default model (in a terminal it asks first when you have another default;
+  `--keep-default` never changes it) and keeps a backup. `uninstall` removes what it added and sets the default back.
+- **nanobrowser's own agent:** the next `launch` sets the same model in the side panel, with the server's context and
+  image support. A model you chose in nanobrowser's Settings is kept; one `install` set earlier is replaced when you
+  switch. In your everyday browser, add it in Settings → Providers by hand (below).
+- **macOS:** T-Inkling through its launcher (Apple GPUs); T-Qwen4 is not set up there: start it yourself and give its
+  address.
+
+**Tested so far:** on Linux, T-Inkling through the launcher with `--server`, `--model-file` and `--mmproj` (the prebuilt
+servers were not yet published), and T-Qwen4 with `--server` and `--model-dir` (files already downloaded, fork already
+built). The downloads, the fork's build and the Windows steps are covered by unit tests with stand-ins only: not yet run
+on real hardware.
+
 ## T-Inkling 2 Mini Prime (recommended local model)
 
 [T-Inkling 2 Mini Prime](https://huggingface.co/km6slf/T-Inkling-2-Mini-Prime) v1.1 is an 8.0 GB ternary build of

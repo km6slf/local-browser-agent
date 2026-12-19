@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { openSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { OpenCodeLink, discoverServers } from './mcp/opencode-link.js';
 import {
   defaultModel,
   formatChecks,
+  localModelChecks,
   modelChecks,
   ollamaOriginCheck,
   ollamaUrls,
@@ -43,6 +44,20 @@ import { writeFileSync } from 'node:fs';
 import { defaultBrowser, extensionIdForPath, launchBrowser } from './launch/browser.js';
 import { ensureChromeForTesting } from './launch/chrome-for-testing.js';
 import { nanobrowserModel } from './launch/model.js';
+import { createInterface } from 'node:readline/promises';
+import { MODELS, parseChoice, type Choice } from './models/catalog.js';
+import {
+  MODEL_OPTIONS,
+  MODEL_USAGE,
+  askChoice,
+  configureModel,
+  type Ask,
+  type ModelFlags,
+} from './models/configure.js';
+import { tqwen4Home } from './models/tqwen4.js';
+import { healthy, readServerState, serverInfo, startServer, stopServer } from './models/setup.js';
+import { realSys } from './models/sys.js';
+import { removeModelConfig } from './install/opencode.js';
 
 const USAGE = `local-browser-agent ${VERSION}
 
@@ -58,12 +73,19 @@ Commands:
          [--no-model] [--port <n>]      Open a browser with nanobrowser, paired, with its side panel and OpenCode's
                                         model; runs until the browser closes. Brave, else Edge; with neither,
                                         Chrome for Testing (downloaded once into the state directory)
-  install [--download | --extension <dir> | --from-source <repo>] [--no-agent] [--config <path>]
+  install [--download | --extension <dir> | --from-source <repo>] [--no-agent] [--config <path>] [--model …]
                                         Register the nanobrowser MCP server and the "browser" agent in OpenCode
                                         (backup first; running it again changes nothing) and set up the extension:
                                         the fork's release (${RELEASE.tag}, SHA-256 checked) unless one is given or
-                                        already installed; --download updates to that release
-  uninstall [--config <path>]           Undo install: remove the server and the agent it added (backup first)
+                                        already installed; --download updates to that release. Then the model:
+                                        it asks which one (or --model), downloads it, starts its server and sets
+                                        it up in OpenCode and for nanobrowser's own agent
+  model status|use <model>|start|stop   The model: what is set up and running; switch to another; start or stop
+                                        its server
+  uninstall [--config <path>]           Undo install: remove the server, the agent and the model settings it added,
+                                        and stop the model's server (backup first; downloaded models are kept)
+
+${MODEL_USAGE}
 
 State directory: ${statePaths().dir} (override with LBA_STATE_DIR)
 `;
@@ -300,13 +322,34 @@ async function cmdLaunch(argv: string[]): Promise<number> {
   const up = await daemon.ensureConnected();
   daemon.close();
   if (!up) err('WARNING: the daemon did not start; the extension will connect once it runs.');
-  // nanobrowser's own agent gets OpenCode's default model, unless it has a model already.
+  // nanobrowser's own agent gets the model install set up (else OpenCode's default model), unless the user chose
+  // another one in nanobrowser's Settings. Its server is started below if it does not run.
   let model;
+  const chosen = readRecord(paths)?.model;
   if (values['no-model'] !== true) {
-    const { config } = readOpenCodeConfig(opencodeConfigPath());
-    const target = config ? defaultModel(config) : null;
-    if (target) model = nanobrowserModel(target);
-    else err("No default model with an address in OpenCode's config: choose one in nanobrowser's Settings.");
+    if (chosen) {
+      model = nanobrowserModel({
+        providerId: chosen.providerId,
+        providerName: chosen.providerName,
+        modelId: chosen.modelId,
+        baseUrl: chosen.baseUrl,
+        ...(chosen.apiKey ? { apiKey: chosen.apiKey } : {}),
+        declaredContext: chosen.context,
+        images: chosen.images,
+      });
+    } else {
+      const { config } = readOpenCodeConfig(opencodeConfigPath());
+      const target = config ? defaultModel(config) : null;
+      if (target) {
+        // What the server says about images and its context: nanobrowser would not see them on its own.
+        const info = await serverInfo(target.baseUrl, fetch, target.apiKey).catch(() => null);
+        model = nanobrowserModel({
+          ...target,
+          ...(info?.images !== undefined ? { images: info.images } : {}),
+          ...(!target.declaredContext && info?.context ? { declaredContext: info.context } : {}),
+        });
+      } else err("No default model with an address in OpenCode's config: choose one in nanobrowser's Settings.");
+    }
   }
   // Neither Brave nor Edge (or asked for): Chrome for Testing, downloaded once.
   let program = browserName;
@@ -330,6 +373,15 @@ async function cmdLaunch(argv: string[]): Promise<number> {
     log: (line) => err(line),
   });
   err(`Browser open (profile ${profileDir}). This command keeps the side panel on new tabs; it ends when the browser closes.`);
+  // The model's server, when install set one up and it does not answer: started now, while the browser opens (it
+  // takes a minute or two to load; nanobrowser and OpenCode need it only for their next request).
+  const managed = chosen?.choice === 't-inkling' || chosen?.choice === 't-qwen4' ? chosen.choice : null;
+  if (values['no-model'] !== true && managed && chosen?.start && !(await healthy(chosen.baseUrl, fetch))) {
+    const sys = realSys(err);
+    void startServer(managed, chosen.start, paths.dir, sys)
+      .then(() => err(`${MODELS[managed].name} is ready at ${chosen.baseUrl}.`))
+      .catch((e: Error) => err(`The model's server did not start: ${e.message}`));
+  }
   const stop = () => launched.child.kill();
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
@@ -399,10 +451,19 @@ async function cmdInstall(argv: string[]): Promise<number> {
       download: { type: 'boolean' },
       config: { type: 'string' },
       'no-agent': { type: 'boolean' },
+      ...MODEL_OPTIONS,
     },
   });
   const paths = statePaths();
   const previous = readRecord(paths);
+  let choice: Choice | null = null;
+  if (values.model !== undefined) {
+    choice = parseChoice(values.model);
+    if (!choice) {
+      err(`--model: expected t-inkling, t-qwen4, none or the address of a server (http://…), not ${values.model}`);
+      return 2;
+    }
+  }
   const configPath = values.config ?? previous?.configPath ?? opencodeConfigPath();
   const loaded = loadConfig(configPath);
   if ('error' in loaded) {
@@ -432,7 +493,9 @@ async function cmdInstall(argv: string[]): Promise<number> {
     extensionDir,
     backups,
     installedAt: previous?.installedAt ?? new Date().toISOString(),
+    ...(previous?.model ? { model: previous.model } : {}),
   };
+  mkdirSync(paths.dir, { recursive: true });
   writeFileSync(recordPath(paths), JSON.stringify(record, null, 2) + '\n');
 
   out(result.changes.length ? `OpenCode (${configPath}): ${result.changes.join('; ')}.` : `OpenCode (${configPath}): already set up.`);
@@ -440,6 +503,20 @@ async function cmdInstall(argv: string[]): Promise<number> {
   if (result.changes.length && loaded.comments) out('Note: the comments in that file were not kept (the backup has them).');
   if (result.changes.length) out('Restart OpenCode (and its background service) so it loads the server.');
   out(`nanobrowser: ${extensionDir}`);
+
+  // The model: asked the first time (in a terminal), or --model; kept as it is otherwise.
+  let modelFailed = false;
+  const ask = interactiveAsk();
+  if (!choice && !previous?.model) {
+    if (ask) choice = await askChoice(ask.ask, realSys(err), out);
+    else out('Model: none set up (in a terminal `install` asks; or give --model t-inkling|t-qwen4|<url>).');
+  }
+  if (choice) {
+    modelFailed = !(await useModel(choice, values, record, ask?.ask));
+  } else if (previous?.model) {
+    out(`Model: ${previous.model.providerId}/${previous.model.modelId} at ${previous.model.baseUrl} (change it: local-browser-agent model use <model>).`);
+  }
+  ask?.close();
   out('');
   out('Next:');
   out('  local-browser-agent launch      opens Brave (or Edge) with nanobrowser, paired, with your OpenCode model');
@@ -452,7 +529,133 @@ async function cmdInstall(argv: string[]): Promise<number> {
   out('  Outside agents in nanobrowser, and run `local-browser-agent pair <token>`.');
   out('  local-browser-agent doctor      checks the whole setup');
   out('Undo: local-browser-agent uninstall');
-  return 0;
+  return modelFailed ? 1 : 0;
+}
+
+/** A question on the terminal, when there is one. */
+function interactiveAsk(): { ask: Ask; close(): void } | null {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return null;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  return { ask: (q) => rl.question(q), close: () => rl.close() };
+}
+
+/**
+ * Sets up the chosen model and writes OpenCode's config and the install record. Prints what it did; false when it
+ * failed (the rest of the setup stands).
+ */
+async function useModel(choice: Choice, flags: ModelFlags, record: InstallRecord, ask?: Ask): Promise<boolean> {
+  const paths = statePaths();
+  const loaded = loadConfig(record.configPath);
+  if ('error' in loaded) {
+    err(`Can't read ${record.configPath}: ${loaded.error}. The model was not set up.`);
+    return false;
+  }
+  if (choice === 'none') {
+    out("Model: none set up; OpenCode's model is as it was.");
+    return true;
+  }
+  const sys = realSys(err);
+  let result;
+  try {
+    result = await configureModel(choice, flags, {
+      stateDir: paths.dir,
+      config: loaded.config,
+      previous: record.model,
+      sys,
+      ...(ask ? { ask } : {}),
+    });
+  } catch (e) {
+    err(`Model: ${(e as Error).message}`);
+    return false;
+  }
+  if (!result) return true;
+  if (result.changes.length) {
+    const copy = backup(record.configPath);
+    if (copy) record.backups.push(copy);
+    writeConfig(record.configPath, result.config);
+    out(`OpenCode (${record.configPath}): ${result.changes.join('; ')}.${copy ? ` Backup: ${copy}` : ''}`);
+    out('Restart OpenCode (and its background service) so it loads the model.');
+  }
+  record.model = result.record;
+  writeFileSync(recordPath(paths), JSON.stringify(record, null, 2) + '\n');
+  const m = result.record;
+  out(`Model: ${m.providerId}/${m.modelId} at ${m.baseUrl}, ${m.context} tokens of context, images ${m.images ? 'on' : 'off'}.`);
+  out("nanobrowser's own agent (the side panel) gets it at the next `local-browser-agent launch`, unless you chose");
+  out("another model in nanobrowser's Settings. In your everyday browser: Settings → Providers → OpenAI-compatible,");
+  out(`base URL ${m.baseUrl}, model ${m.modelId}.`);
+  return true;
+}
+
+async function cmdModel(argv: string[]): Promise<number> {
+  const [sub, ...rest] = argv;
+  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, options: { ...MODEL_OPTIONS } });
+  const paths = statePaths();
+  const record = readRecord(paths);
+  const sys = realSys(err);
+  switch (sub) {
+    case 'use': {
+      const choice = parseChoice(positionals[0] ?? values.model ?? '');
+      if (!choice) {
+        err('Usage: local-browser-agent model use t-inkling|t-qwen4|none|<url> [model options]');
+        return 2;
+      }
+      const base: InstallRecord = record ?? {
+        configPath: opencodeConfigPath(),
+        addedAgent: false,
+        backups: [],
+        installedAt: new Date().toISOString(),
+      };
+      const ask = interactiveAsk();
+      const ok = await useModel(choice, values, base, ask?.ask);
+      ask?.close();
+      return ok ? 0 : 1;
+    }
+    case 'start': {
+      const m = record?.model;
+      if (!m?.start || m.choice === 'url') {
+        err(m ? `${m.baseUrl} is a server you run yourself: start it there.` : 'No model is set up: `local-browser-agent model use <model>`.');
+        return 1;
+      }
+      try {
+        await startServer(m.choice, m.start, paths.dir, sys);
+        out(`${MODELS[m.choice].name} answers at ${m.baseUrl}.`);
+        return 0;
+      } catch (e) {
+        err((e as Error).message);
+        return 1;
+      }
+    }
+    case 'stop': {
+      const stopped = stopServer(paths.dir, sys);
+      out(stopped ?? 'No model server started by local-browser-agent is running.');
+      return 0;
+    }
+    case 'status':
+    case undefined: {
+      const m = record?.model;
+      if (!m) {
+        out('No model set up by local-browser-agent (`local-browser-agent model use t-inkling|t-qwen4|<url>`).');
+        return 0;
+      }
+      out(`Model:      ${m.choice === 'url' ? m.modelId : MODELS[m.choice].name} (${m.providerId}/${m.modelId})`);
+      out(`Address:    ${m.baseUrl}`);
+      const state = readServerState(paths.dir);
+      const info = await serverInfo(m.baseUrl, fetch, m.apiKey);
+      out(
+        `Server:     ${info ? 'answers' : 'not answering'}` +
+          (state?.pid ? ` (pid ${state.pid}${sys.alive(state.pid) ? '' : ', not running'})` : state?.root ? ` (started by ${state.root}\\scripts\\start.ps1)` : ''),
+      );
+      if (info) out(`Serves:     ${info.models.join(', ')}; context ${info.context ?? 'not stated'}; images ${info.images === undefined ? 'not stated' : info.images ? 'yes' : 'no'}`);
+      if (state?.log) out(`Log:        ${state.log}`);
+      const { config } = readOpenCodeConfig(record.configPath);
+      out(`OpenCode:   default model ${typeof config?.model === 'string' ? config.model : 'not set'}`);
+      if (!info && m.start) out('Start it:   local-browser-agent model start (launch starts it too)');
+      return 0;
+    }
+    default:
+      err('Usage: local-browser-agent model status|use <model>|start|stop');
+      return 2;
+  }
 }
 
 function cmdUninstall(argv: string[]): number {
@@ -465,8 +668,24 @@ function cmdUninstall(argv: string[]): number {
     err(`Can't read ${configPath}: ${loaded.error}. Nothing was changed.`);
     return 1;
   }
-  // The agent goes only if install added it: one the user made stays.
+  const stopped = stopServer(paths.dir, realSys(err));
+  if (stopped) out(stopped);
+  // The agent goes only if install added it: one the user made stays. The model's providers likewise, and the
+  // default model goes back to the user's own.
   const result = applyUninstall(loaded.config, record?.addedAgent ?? false);
+  if (record?.model) {
+    const m = record.model;
+    for (const providerId of new Set([...m.addedProviders, m.providerId])) {
+      const undone = removeModelConfig(result.config, {
+        providerId,
+        modelId: providerId === m.providerId ? m.modelId : '',
+        addedProvider: m.addedProviders.includes(providerId),
+        ...(m.previousModel !== undefined && providerId === m.providerId ? { previousModel: m.previousModel } : {}),
+      });
+      result.config = undone.config;
+      result.changes.push(...undone.changes);
+    }
+  }
   if (result.changes.length) {
     const copy = backup(configPath);
     writeConfig(configPath, result.config);
@@ -477,6 +696,11 @@ function cmdUninstall(argv: string[]): number {
   }
   rmSync(recordPath(paths), { force: true });
   out(`Kept: ${paths.dir} (pairing, browser profiles, logs). Delete that folder to remove them too.`);
+  if (record?.model?.choice === 't-inkling') {
+    out("Kept: T-Inkling's files, in the launcher's folder (TINKLING_HOME, else ~/.local/share/t-inkling or %LOCALAPPDATA%\\T-Inkling).");
+  } else if (record?.model?.choice === 't-qwen4') {
+    out(`Kept: T-Qwen4's files (${record.model.start?.modelDir ?? tqwen4Home(realSys(err))}).`);
+  }
   return 0;
 }
 
@@ -534,6 +758,8 @@ async function cmdDoctor(argv: string[]): Promise<number> {
   const configPath = opencodeConfigPath();
   const { config, error } = readOpenCodeConfig(configPath);
   checks.push(...openCodeChecks(config, configPath, error));
+  const chosenModel = readRecord(paths)?.model;
+  if (chosenModel) checks.push(...(await localModelChecks(chosenModel, typeof config?.model === 'string' ? config.model : null, fetch)));
   if (config) {
     checks.push(...(await modelChecks(defaultModel(config), fetch)));
     for (const url of ollamaUrls(config)) {
@@ -574,6 +800,8 @@ export async function main(argv: string[]): Promise<number> {
       return cmdInstall(rest);
     case 'uninstall':
       return cmdUninstall(rest);
+    case 'model':
+      return cmdModel(rest);
     case '--version':
     case '-v':
       out(VERSION);

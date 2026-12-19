@@ -139,12 +139,71 @@ describe('nanobrowser model at launch', () => {
         models: [{ name: 'strata', overrides: { contextWindow: 131072 } }],
       },
       defaultModel: { providerId: 'strata', model: 'strata' },
+      managed: ['tinkling', 'tqwen4', 'local-server'],
     });
     expect(nanobrowserModel({ providerId: 'local', modelId: 'm', baseUrl: 'http://localhost:11434/v1' }).provider.kind).toBe('ollama');
     const lm = nanobrowserModel({ providerId: 'lmstudio', modelId: 'g', baseUrl: 'http://127.0.0.1:1234/v1', apiKey: 'k' });
     expect(lm.provider.kind).toBe('lmstudio');
     expect(lm.apiKey).toBe('k');
-    // The script keeps a default model chosen in nanobrowser's Settings.
-    expect(applyModelScript(lm)).toContain("if (settings.defaultModel) return 'kept '");
+    expect(applyModelScript(lm)).toContain("return 'kept '");
+  });
+
+  /** Runs the script against a fake chrome.storage.local. */
+  async function apply(script: string, storage: Record<string, unknown>): Promise<string> {
+    const chrome = {
+      storage: {
+        local: {
+          get: async (keys: string[]) => Object.fromEntries(keys.filter((k) => k in storage).map((k) => [k, structuredClone(storage[k])])),
+          set: async (items: Record<string, unknown>) => void Object.assign(storage, structuredClone(items)),
+        },
+      },
+    };
+    return (await new Function('chrome', `return ${script}`)(chrome)) as string;
+  }
+
+  it('sets T-Inkling with its context and images, keeps a model the user chose, and replaces one it set itself', async () => {
+    const { nanobrowserModel, applyModelScript } = await import('../src/launch/model.js');
+    const inkling = nanobrowserModel({
+      providerId: 'tinkling',
+      providerName: 'T-Inkling (llama.cpp, local)',
+      modelId: 't-inkling-2-mini-prime',
+      baseUrl: 'http://127.0.0.1:8080/v1',
+      declaredContext: 65536,
+      images: true,
+    });
+    expect(inkling.provider).toEqual({
+      id: 'tinkling',
+      kind: 'openai-compatible',
+      name: 'T-Inkling (llama.cpp, local)',
+      baseUrl: 'http://127.0.0.1:8080/v1',
+      models: [{ name: 't-inkling-2-mini-prime', overrides: { contextWindow: 65536, vision: true } }],
+    });
+    // A fresh profile: set, with the marker.
+    const storage: Record<string, unknown> = {};
+    expect(await apply(applyModelScript(inkling), storage)).toBe('set tinkling/t-inkling-2-mini-prime');
+    expect(storage['nb.settings']).toEqual({ defaultModel: { providerId: 'tinkling', model: 't-inkling-2-mini-prime' } });
+    expect(storage['lba.model']).toEqual({ providerId: 'tinkling', model: 't-inkling-2-mini-prime' });
+
+    // Switched to T-Qwen4: the default this package set is replaced; T-Inkling's provider stays.
+    const qwen = nanobrowserModel({
+      providerId: 'tqwen4',
+      modelId: 't-qwen4-35b-a3b',
+      baseUrl: 'http://127.0.0.1:8070/v1',
+      declaredContext: 98304,
+      images: false,
+    });
+    expect(await apply(applyModelScript(qwen), storage)).toBe('set tqwen4/t-qwen4-35b-a3b');
+    expect((storage['nb.providers'] as { id: string }[]).map((p) => p.id)).toEqual(['tinkling', 'tqwen4']);
+
+    // T-Inkling again on another port and context: its provider is updated, not duplicated.
+    const moved = nanobrowserModel({ ...inkling.defaultModel, providerId: 'tinkling', modelId: 't-inkling-2-mini-prime', baseUrl: 'http://127.0.0.1:5203/v1', declaredContext: 32768, images: true });
+    await apply(applyModelScript(moved), storage);
+    const providers = storage['nb.providers'] as { id: string; baseUrl: string; models: unknown[] }[];
+    expect(providers[0]).toMatchObject({ baseUrl: 'http://127.0.0.1:5203/v1', models: [{ name: 't-inkling-2-mini-prime', overrides: { contextWindow: 32768, vision: true } }] });
+
+    // The user picks a cloud model in Settings: kept from then on.
+    storage['nb.settings'] = { defaultModel: { providerId: 'anthropic-1', model: 'claude-x' }, other: 1 };
+    expect(await apply(applyModelScript(qwen), storage)).toBe('kept anthropic-1/claude-x');
+    expect(storage['nb.settings']).toEqual({ defaultModel: { providerId: 'anthropic-1', model: 'claude-x' }, other: 1 });
   });
 });

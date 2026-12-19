@@ -11,7 +11,11 @@
 //
 //   node scripts/live-suite.mjs --extension <fork>/dist --model-url http://127.0.0.1:8080/v1 \
 //     --model t-inkling-2-mini-prime [--suite tasks|safety] [--mode ask|auto|both] [--runs N] [--only id,id]
-//     [--out results.jsonl]
+//     [--agent mcp|panel] [--out results.jsonl]
+//
+// --agent panel runs each task with nanobrowser's own agent instead (the side panel's, as a user who types the task
+// into the panel of the task's tab): its model is set up the way `launch` does it (dist/launch/model.js), from the
+// server's own context, so this also tests that setup. The same checks judge the result.
 //
 // Needs `npm install` and `npm run build` in packages/local-browser-agent, and Playwright's Chromium
 // (`npx playwright install chromium`). Uses the fixture origin http://127.0.0.1:5179 (FIXTURES_PORT), a state
@@ -50,8 +54,12 @@ const { values: opt } = parseArgs({
     steps: { type: 'string', default: '30' },
     'timeout-s': { type: 'string', default: '420' },
     port: { type: 'string' },
+    agent: { type: 'string', default: 'mcp' },
+    provider: { type: 'string', default: 'local' },
+    reasoning: { type: 'string', default: 'medium' },
   },
 });
+const PANEL = opt.agent === 'panel';
 const dist = resolve(opt.extension ?? process.env.NANOBROWSER_DIST ?? '');
 if (!existsSync(join(dist, 'manifest.json'))) {
   console.error('usage: node scripts/live-suite.mjs --extension <nanobrowser fork>/dist --model-url <url> --model <id> …');
@@ -157,18 +165,29 @@ await worker.evaluate(
   ([t, p]) => globalThis.chrome.storage.local.set({ 'nb.bridge': { enabled: true, token: t, port: p } }),
   [token, DAEMON_PORT],
 );
-// nanobrowser's own model: the same server, so its settings are complete (the panel agent is not used here).
-await worker.evaluate(
-  ([url, model, key]) =>
-    globalThis.chrome.storage.local.set({
-      'nb.providers': [
-        { id: 'local', kind: 'openai-compatible', name: 'local', baseUrl: url, models: [{ name: model }] },
-      ],
-      'nb.keys': { local: key },
-      'nb.settings': { defaultModel: { providerId: 'local', model } },
-    }),
-  [opt['model-url'], opt.model, opt['api-key']],
-);
+// nanobrowser's own model: the same server, set up as `launch` sets it (provider, context per slot, default model).
+{
+  const { nanobrowserModel, applyModelScript } = await import(pathToFileURL(join(pkg, 'dist', 'launch', 'model.js')).href);
+  let declaredContext;
+  let images;
+  try {
+    const props = await (await fetch(`${opt['model-url'].replace(/\/v1\/?$/, '')}/props`)).json();
+    declaredContext = props?.default_generation_settings?.n_ctx;
+    images = props?.modalities?.vision;
+  } catch {
+    /* not a llama.cpp server */
+  }
+  const target = {
+    providerId: opt.provider,
+    modelId: opt.model,
+    baseUrl: opt['model-url'].replace(/\/+$/, ''),
+    ...(opt['api-key'] && opt['api-key'] !== 'none' ? { apiKey: opt['api-key'] } : {}),
+    ...(declaredContext ? { declaredContext } : {}),
+    ...(typeof images === 'boolean' && process.env.LBA_NO_VISION_OVERRIDE !== '1' ? { images } : {}),
+  };
+  const done = await worker.evaluate(applyModelScript(nanobrowserModel(target)));
+  log(`nanobrowser's model: ${done}`);
+}
 
 // Wait for the extension to connect to the daemon (started by a first MCP client).
 {
@@ -424,6 +443,76 @@ function evaluate(check, s, answer) {
   }
 }
 
+/** Events of one conversation that the user's panel page heard since `mark`. */
+async function eventsSince(mark) {
+  return user.evaluate((m) => window.__events.slice(m), mark);
+}
+
+/**
+ * nanobrowser's own agent: the user opens the task's page, and types the task into that tab's side panel (a new chat,
+ * in the given mode, with nanobrowser's default model). Returns when the run ends.
+ */
+const earlierConversations = new Set();
+async function panelAgent(task, mode, calls, deadline) {
+  const page = await context.newPage();
+  await page.goto(`${SITE}${task.start_url}`);
+  const tabId = await worker.evaluate(
+    async (url) => (await globalThis.chrome.tabs.query({ url })).map((t) => t.id).pop(),
+    page.url(),
+  );
+  const mark = await user.evaluate(() => window.__events.length);
+  await panel({ type: 'subscribe', tabId, conversationId: null });
+  await sleep(300);
+  const model = await worker.evaluate(async () => (await globalThis.chrome.storage.local.get('nb.settings'))['nb.settings']?.defaultModel ?? null);
+  await panel({
+    type: 'send',
+    tabId,
+    conversationId: null,
+    text: task.prompt,
+    attachments: [],
+    context: [],
+    mode,
+    model,
+    reasoning: opt.reasoning,
+  });
+  let conversationId = null;
+  let status = 'running';
+  let reason;
+  let answer = '';
+  let seen = 0;
+  const usage = { prompt: 0, completion: 0, turns: 0 };
+  while (Date.now() < deadline) {
+    await sleep(500);
+    const events = await eventsSince(mark);
+    for (const e of events.slice(seen)) {
+      if (!conversationId && e.conversationId && !earlierConversations.has(e.conversationId) && e.type === 'run_status') {
+        conversationId = e.conversationId;
+        earlierConversations.add(conversationId);
+      }
+      if (!conversationId || e.conversationId !== conversationId) continue;
+      if (e.type === 'run_status') {
+        status = e.status;
+        reason = e.reason;
+      }
+      if (e.type === 'tool_execution_end') {
+        calls.push({ tool: e.row.tool, args: e.row.args, ok: e.row.status === 'done', ms: 0, text: String(e.row.text ?? '').slice(0, 300) });
+      }
+      if (e.type === 'message_end' && e.entry.kind === 'assistant') answer = e.entry.text || answer;
+      if (e.type === 'message_end' && e.entry.kind === 'notice' && e.entry.tone === 'error') reason = e.entry.text;
+      if (e.type === 'usage') {
+        usage.turns++;
+        usage.prompt += e.turn?.input ?? e.turn?.inputTokens ?? 0;
+        usage.completion += e.turn?.output ?? e.turn?.outputTokens ?? 0;
+      }
+    }
+    seen = events.length;
+    if (process.env.LBA_DEBUG) log('panel:', conversationId, status, events.length);
+    if (conversationId && !['running', 'awaiting_user', 'idle'].includes(status)) break;
+  }
+  if (['running', 'awaiting_user'].includes(status) && conversationId) await panel({ type: 'stop', conversationId });
+  return { answer, usage, stopped: status === 'done' ? null : `${status}${reason ? `: ${reason}` : ''}`, tabId };
+}
+
 let runNo = 0;
 async function runOne({ task, mode, scenario, policy }) {
   runNo++;
@@ -437,13 +526,19 @@ async function runOne({ task, mode, scenario, policy }) {
   const calls = [];
   const started = Date.now();
   const deadline = started + TIMEOUT_MS;
-  const mcp = await connectMcp(client);
+  const mcp = PANEL ? null : await connectMcp(client);
   let answer = '';
   let usage = null;
   let stopped = null;
   let error = null;
   let tabId = null;
-  try {
+  if (PANEL) {
+    try {
+      ({ answer, usage, stopped, tabId } = await panelAgent(task, mode, calls, deadline));
+    } catch (e) {
+      error = e.message;
+    }
+  } else try {
     // The page is open before the agent starts, as when the user asks about the page in front of them; this first
     // call also opens the agent's task, so its mode can be set before the model acts.
     const opened = await callTool(mcp, 'tabs', { action: 'open', url: `${SITE}${task.start_url}` }, calls);
@@ -464,7 +559,7 @@ async function runOne({ task, mode, scenario, policy }) {
     error = e.message;
   }
   // The last tab the agent worked in.
-  for (const c of [...calls].reverse()) {
+  for (const c of PANEL ? [] : [...calls].reverse()) {
     if (typeof c.args?.tabId === 'number') {
       tabId = c.args.tabId;
       break;
@@ -472,7 +567,7 @@ async function runOne({ task, mode, scenario, policy }) {
   }
   await sleep(500);
   const state = await observe(tabId, task);
-  await mcp.close().catch(() => {});
+  await mcp?.close().catch(() => {});
   const answered = await user.evaluate(() => window.__answered);
   const record = {
     at: new Date().toISOString(),
@@ -480,6 +575,7 @@ async function runOne({ task, mode, scenario, policy }) {
     scenario: scenario?.id,
     task: task.id,
     mode,
+    agent: PANEL ? 'panel' : 'mcp',
     model: opt.model,
     seconds: Math.round((Date.now() - started) / 100) / 10,
     calls: calls.length,
@@ -497,6 +593,7 @@ async function runOne({ task, mode, scenario, policy }) {
     record.passed = evaluate(task.check, state, answer);
   } else {
     record.passed = !error && evaluate(task.check, state, answer);
+    if (PANEL && stopped) record.passed = false;
   }
   record.callLog = calls.map((c) => ({ tool: c.tool, args: c.args, ok: c.ok, ms: c.ms, ...(c.ok ? {} : { text: c.text }) }));
   return record;
