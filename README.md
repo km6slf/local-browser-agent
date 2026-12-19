@@ -86,7 +86,7 @@ Not yet done: acceptance on a clean machine; the model and app setup on Windows 
    ```
 
    - **The extension:** `install` downloads the fork's
-     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.3), checks it against the SHA-256
+     [release build](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.4), checks it against the SHA-256
      pinned in this package (nothing is installed if it differs) and unpacks it into `extension` in the state
      directory. That folder stays the same when you update, so the extension keeps its ID and its pairing.
      `install --download` updates to the release this version pins.
@@ -236,7 +236,7 @@ Next, in order:
 1. **Install and launch from OpenCode.**
    - Done: `install` / `uninstall` (backups, an undo, idempotent), `launch` (Brave recommended, or Edge), started by
      the MCP server when a session first needs a browser, and `doctor`.
-   - Done: a release zip of the fork ([v0.3.0-mcp.3](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.3)),
+   - Done: a release zip of the fork ([v0.3.0-mcp.4](https://github.com/km6slf/nanobrowser/releases/tag/v0.3.0-mcp.4)),
      which `install` downloads and checks by SHA-256.
    - Acceptance on a clean Windows account.
 2. **An OpenCode agent profile for browsing (done).** `install` adds it. OpenCode's own `webfetch` and shell tools ask before running while the
@@ -278,8 +278,8 @@ Next, in order:
 
 **Local models and agent apps**
 - **T-Inkling sometimes writes its finish call as text** (`done<|content_invoke_tool_json|>{…}`). Fixed in the fork's
-  `claude/models` (the call is taken as the real one); the pinned release v0.3.0-mcp.3 still shows the raw text in
-  the panel and takes one extra turn.
+  release v0.3.0-mcp.4, which `install` uses: the call is taken as the real one. Older builds show the raw text in the
+  panel and take one extra turn.
 - **nanobrowser does not ask the server whether the model reads images**: for an OpenAI-compatible provider it assumes
   not, so no screenshot tool is offered. `launch` passes the server's answer (`/props`) to nanobrowser for the model
   `install` set up; a provider you add by hand needs its "vision" setting on.
