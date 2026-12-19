@@ -81,6 +81,22 @@ Format: `[ID] [P?] [Story] Description`. `[P]` = parallel-safe. **(fork)** = in 
   TernaryNet llama.cpp fork), `doctor` for llama.cpp servers (context per slot from `/props`, images, `--jinja`,
   T-Inkling's context and sampling) (2026-12-18; doctor run against T-Inkling v1.1 on an RTX 4070, 64K)
 
+- [x] T039 `install` offers the model: T-Inkling 2 Mini Prime (recommended; through its launcher `tinkling.py`, pinned
+  commit and SHA-256), T-Qwen4 35B-A3B (Windows: the maintainer's t-qwen4-windows scripts and server zip, pinned;
+  Linux: Hugging Face files at a pinned revision and TernaryNet's fork, sized like start.ps1), a server address, or
+  none; `model status|use|start|stop`; OpenCode provider with the served context; nanobrowser's own agent gets the
+  model with context and image support; `doctor` and `uninstall` (2026-12-19; Linux tested for real with the files
+  already present; downloads, the fork's build and Windows by unit tests with stand-ins)
+- [x] T040 nanobrowser's own agent (the side panel) with local models, the 31 fixture tasks in Ask mode
+  (`scripts/live-suite.mjs --agent panel`): T-Inkling 24/31, T-Qwen4 27/31 (2026-12-19). Fixed on the way: T-Inkling's
+  finish call written as text (fork `claude/models`), no screenshot tool without a vision override (launch passes it)
+- [x] T041 Agent apps: `launch opencode|hermes|openclaw`, `connect`, `install --agents`, after t-qwen4-windows'
+  launch/connect (same pinned versions; npm / Hermes' installer offered, not forced; nanobrowser MCP server added;
+  OpenClaw's per-provider tool policy) (2026-12-19; each app answered a fixture task through T-Inkling and
+  nanobrowser on Linux in a scratch home; interactive screens, Windows and macOS not run)
+- [ ] T042 👤 The model choice and `launch <app>` on Windows (the maintainer's laptop), and the T-Inkling runner
+  release `runner-inkling-v1.1-93375f4` once published (without `--server`)
+
 ## Phase 7: US6 – Hardening and upstream (P3)
 - [x] T031 (fork) Reconnect after worker restart, several clients, per-tool budgets as errors (2026-12-18):
   `tests/e2e/hardening.e2e.ts`: two MCP clients each in their own session (the other's tab refused with

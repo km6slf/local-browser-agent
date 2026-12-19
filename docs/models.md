@@ -59,8 +59,55 @@ What it does:
 
 **Tested so far:** on Linux, T-Inkling through the launcher with `--server`, `--model-file` and `--mmproj` (the prebuilt
 servers were not yet published), and T-Qwen4 with `--server` and `--model-dir` (files already downloaded, fork already
-built). The downloads, the fork's build and the Windows steps are covered by unit tests with stand-ins only: not yet run
+built). nanobrowser's own agent ran the 31 fixture tasks (Ask mode) with each: T-Inkling 24/31, T-Qwen4 27/31. The downloads, the fork's build and the Windows steps are covered by unit tests with stand-ins only: not yet run
 on real hardware.
+
+## Agent apps: OpenCode, Hermes Agent, OpenClaw
+
+```
+node dist/cli.js launch hermes            # or opencode, openclaw; --project <dir>, --no-open, --install
+node dist/cli.js connect                  # which apps are installed, tested, set up
+node dist/cli.js connect openclaw         # set one up (all = every app); --install installs a missing one
+node dist/cli.js install --agents hermes,openclaw [--install-agents]
+```
+
+`launch <app>` does what t-qwen4-windows' `t-qwen4-windows launch <app>` does, for whichever model `install` set up:
+
+1. starts the model's server if it does not answer (and reads the context it really runs);
+2. opens the browser with nanobrowser in the background if none is connected (log: `browser.log` in the state
+   folder); it stays open after the app closes;
+3. sets the app up when it never was, or the model or its context changed; a missing app is installed only after you
+   say yes (or with `--install`);
+4. opens the app in this terminal, in `--project` (default: the current folder).
+
+What it writes (a backup of each file first; nothing when nothing changes):
+
+| App | How | Model | Browser tools |
+|---|---|---|---|
+| OpenCode | `opencode.json` (as `install`) | provider with the context per slot; default after asking | the `nanobrowser` MCP server |
+| Hermes Agent | `hermes config set` | provider `lmstudio` with `context_length` (Hermes refuses a window under 64K from its other local providers), compression at 60% | `mcp_servers.nanobrowser` |
+| OpenClaw | `openclaw config patch` | provider with `contextWindow`, `contextTokens` 71% of it, compaction | `mcp.servers.nanobrowser`; for this provider only, the `coding` tool profile without OpenClaw's own `browser` tool |
+
+- **Your own default model is kept unless you say so:** in a terminal it asks; `--make-default` / `--keep-default`
+  answer up front, and without a terminal it is kept. Kept, OpenCode lists the model next to yours (and `launch`
+  uses it for that run only), OpenClaw lists it, and Hermes gets a profile of its own (`hermes -p tinkling`). An app
+  installed just now has a placeholder default, which is replaced.
+- **Installing an app** (the versions t-qwen4-windows tested, pinned the same way):
+  - OpenCode 2.5.1 (`@opencode/cli`) and OpenClaw 2026.10.35 with npm; OpenClaw needs Node.js 24.16+ or 26.1+.
+    On Linux and macOS, when npm's global folder is not yours, into `~/.local` (`~/.local/bin` must be on PATH); on
+    Windows into npm's folder in your profile. No administrator rights.
+  - Hermes Agent 2026.9.24 with its own installer (`install.sh`, on Windows `install.ps1`) from the commit of tag
+    v2026.9.24, checked by SHA-256 before it runs; it sets Python up with uv in `~/.hermes` and links
+    `~/.local/bin/hermes`. Its own browser (Playwright) is skipped: nanobrowser is the browser.
+- **Shared with t-qwen4-windows:** the versions, the `hermes config set` / `openclaw config patch` route and their
+  values (60% compaction, OpenClaw's 71% token margin), asking before changing a default, and the launch steps. This
+  package adds the nanobrowser server itself (t-qwen4-windows copies OpenCode's MCP servers into the other apps),
+  OpenClaw's per-provider tool policy, and Linux/macOS. `uninstall` removes the nanobrowser server from Hermes and
+  OpenClaw; their model settings stay, with the backups listed.
+- **Tested (Linux, scratch home, T-Inkling at 64K):** OpenCode 2.5.1 (`opencode run`), Hermes Agent 2026.9.24
+  (`hermes -z`) and OpenClaw 2026.10.35 (`openclaw agent --local`) each opened a fixture page with nanobrowser's tools
+  and answered correctly. The interactive screens (`hermes`, `openclaw tui`) were not driven; Windows and macOS are
+  covered by unit tests only.
 
 ## T-Inkling 2 Mini Prime (recommended local model)
 
@@ -155,8 +202,10 @@ server's context per slot (`-c` divided by `-np`). For OpenCode 1.x, the same pr
 ### nanobrowser
 
 Settings → Providers → OpenAI-compatible, base URL `http://127.0.0.1:8080/v1`, model `t-inkling-2-mini-prime`, any API
-key (the server checks none unless started with `--api-key`). nanobrowser reads from the server that the model takes
-images. `launch` sets this up by itself from OpenCode's default model, with its context.
+key (the server checks none unless started with `--api-key`). nanobrowser does not ask the server whether the
+model takes images: for an OpenAI-compatible provider it assumes not, so turn the model's vision setting on, or no
+screenshot tool is offered. `launch` sets all this up by itself (from the model `install` set up, else OpenCode's
+default model), with the context and image support the server reports (`/props`).
 
 llama.cpp's server answers browser extensions without extra settings (unlike Ollama's `OLLAMA_ORIGINS`).
 

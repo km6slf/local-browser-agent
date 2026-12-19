@@ -64,12 +64,17 @@ Qwen4-35B-A3B on Strata, Gemma 4 12B on LM Studio, and gpt-oss 120B through Olla
 - **Tests:**
   - nanobrowser's own suite (989 tests) passes with the bridge, and its autorun check `bridge-scenario` runs an outside
     agent through the bridge under the product's policy in Chrome.
-  - This package has 102 unit tests and end-to-end tests (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). They drive
+  - This package has 136 unit tests and end-to-end tests (`NANOBROWSER_DIST=<fork>/dist npm run test:e2e`). They drive
     the forked extension in Chromium through a real MCP client against the local `fixtures/` pages, check that every
     tool's page content arrives wrapped (in the page-content markers, or quoted on one line as `«…»`), and check two
     clients at once, a service worker restart and budgets.
 
-Not yet done: acceptance on a clean machine.
+- **Local models, tested on Linux (December 2026):** nanobrowser's own agent (the side panel) ran the 31 fixture
+  tasks in Ask mode: T-Inkling 24/31, T-Qwen4 27/31 (the failures include the payment steps, which are the user's by
+  design, and for T-Qwen4 the canvas chart, which needs images). OpenCode 2.5.1, Hermes Agent 2026.9.24 and OpenClaw
+  2026.10.35 each answered a fixture task through T-Inkling and nanobrowser's tools.
+
+Not yet done: acceptance on a clean machine; the model and app setup on Windows and macOS (unit-tested only).
 
 ## Setup
 
@@ -90,8 +95,20 @@ Not yet done: acceptance on a clean machine.
    - **OpenCode:** `install` adds the `nanobrowser` MCP server (by this copy's path, outside Code Mode) and the
      `browser` agent to OpenCode's global config, backing the file up first. Running it again changes nothing, and
      `uninstall` removes what it added.
-3. Add your model's provider to `~/.config/opencode/opencode.json` (see [Models](#models)) and set its
-   `limit.context` to the context the server really runs (Strata: 131072).
+3. **The model:** in a terminal `install` asks which local model to use: **T-Inkling 2 Mini Prime** (recommended;
+   8.4 GB, fits a 12 GB GPU at 64K, reads images), **T-Qwen4 35B-A3B** (32 GB, needs 32 GB+ RAM and a GPU of 10 GB+
+   or experts offloaded to RAM, text only), a server you already run (its address), or none. Or give
+   `--model t-inkling|t-qwen4|none|<url>`. It downloads the model (pinned SHA-256), starts its server and sets it up
+   in OpenCode (provider, context per slot, default model after asking) and for nanobrowser's own agent.
+   `model status|use|start|stop` shows or switches it later. Details per OS: [docs/models.md](docs/models.md).
+   A model of your own instead: add its provider to `~/.config/opencode/opencode.json` (see [Models](#models)) and
+   set its `limit.context` to the context the server really runs (Strata: 131072).
+   - **Other agent apps:** `install` then offers Hermes Agent and OpenClaw too (or `--agents hermes,openclaw`).
+     `local-browser-agent launch opencode|hermes|openclaw` starts the model and the browser if needed, sets the app
+     up on first use (provider, context, the nanobrowser MCP server; backup first; a missing app is installed only
+     after asking) and opens it. `connect` lists the apps or sets one up. This is the same flow, with the same pinned
+     versions, as the maintainer's [t-qwen4-windows](https://github.com/km6slf/t-qwen4-windows) (`t-qwen4-windows
+     launch hermes`); see [docs/models.md](docs/models.md#agent-apps-opencode-hermes-agent-openclaw).
 4. **The browser opens by itself:** the first time an OpenCode session calls a browser tool and no browser is
    connected, the MCP server runs `launch` (Brave or Edge, below) and waits up to 30 s for nanobrowser to connect.
    Its output goes to `launch.log` in the state directory; `LBA_AUTOLAUNCH=0` turns this off. Meanwhile, a client
@@ -253,6 +270,24 @@ Next, in order:
   and `opencode run --server <url>` with `LBA_OPENCODE_URL` and `LBA_OPENCODE_PASSWORD` set are linked.
 - **A message typed in the panel reaches the terminal session even while the agent is working.** OpenCode adds it to
   the running turn, as if you had typed it in the terminal.
+
+- **`launch opencode` right after it changed OpenCode's settings** (or with a model that is not your default) opens
+  OpenCode with `--standalone`, so the running background service is not cut off and the new settings apply: that run
+  is not linked to the panel. Restart OpenCode's service (`opencode service restart`) when no window is open and later
+  launches use it.
+
+**Local models and agent apps**
+- **T-Inkling sometimes writes its finish call as text** (`done<|content_invoke_tool_json|>{…}`). Fixed in the fork's
+  `claude/models` (the call is taken as the real one); the pinned release v0.3.0-mcp.3 still shows the raw text in
+  the panel and takes one extra turn.
+- **nanobrowser does not ask the server whether the model reads images**: for an OpenAI-compatible provider it assumes
+  not, so no screenshot tool is offered. `launch` passes the server's answer (`/props`) to nanobrowser for the model
+  `install` set up; a provider you add by hand needs its "vision" setting on.
+- **OpenClaw:** with all its tools the prompt is about 41K tokens, and the model took OpenClaw's own browser tool
+  (which blocks local pages) instead of nanobrowser's. `connect openclaw` sets, for the local provider only,
+  OpenClaw's `coding` tool profile without `browser` (`tools.byProvider.<provider>`).
+- **Hermes Agent's installer** may try `sudo` for build tools it finds missing (it says so); without it the install
+  still worked here.
 
 **Browser and extension**
 - **The side panel can't open by itself** in your everyday browser (the test browser script opens it). Chrome opens an

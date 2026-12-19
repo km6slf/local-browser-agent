@@ -20,9 +20,32 @@ node dist/cli.js install
 OpenCode's global config the `nanobrowser` MCP server and the `browser` agent (backing the file up first).
 `node dist/cli.js uninstall` undoes it.
 
-Then add your model's provider to OpenCode (for T-Inkling, the `tinkling` provider in
-[opencode-providers.json](../packages/local-browser-agent/templates/opencode-providers.json)), set `limit.context` to
-the context the server really runs, quit OpenCode completely and start it again. Check everything:
+In a terminal, `install` then lists your GPUs and memory and asks which model to use (shortened):
+
+```
+  1. T-Inkling 2 Mini Prime v1.1 (recommended)   8.4 GB download; ~11 GB of GPU memory at 64K; reads images
+  2. T-Qwen4 35B-A3B                              32 GB download; 32 GB+ RAM; 10-11 GB GPU at 96K; text only
+  3. A server you already run (LM Studio, Ollama, Strata, llama-server…): you give its address
+  4. None for now
+Choose 1-4 [1]:
+```
+ It downloads the model, starts its server and sets it up in OpenCode
+and for nanobrowser's own agent; it asks before replacing a default model of your own. Without a terminal, or to
+choose up front: `install --model t-inkling` (or `t-qwen4`, `none`, `http://127.0.0.1:1234/v1`). Then it offers
+Hermes Agent and OpenClaw (`--agents hermes,openclaw`), which get the same model and the browser tools.
+
+Later:
+
+```
+node dist/cli.js model status          # what is set up, whether it answers, its context
+node dist/cli.js model use t-qwen4     # switch (the other model's server is stopped first)
+node dist/cli.js model stop            # free the GPU
+node dist/cli.js launch hermes         # model + browser + Hermes Agent, set up on first use (or opencode, openclaw)
+```
+
+A model of your own instead: add its provider to OpenCode (for T-Inkling, the `tinkling` provider in
+[opencode-providers.json](../packages/local-browser-agent/templates/opencode-providers.json)) and set `limit.context`
+to the context the server really runs. Quit OpenCode completely and start it again. Check everything:
 
 ```
 node dist/cli.js doctor
