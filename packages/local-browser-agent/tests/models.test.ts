@@ -501,5 +501,6 @@ describe('doctor and the local model', () => {
     expect(by('Context window').some((c) => c.level === 'warn' && /16384 tokens per slot/.test(c.detail))).toBe(true);
     expect(by('Sampling')[0]).toMatchObject({ level: 'info', fix: 'Start it with --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0, as its run scripts do.' });
     expect(by('Sampling')[0]!.detail).toMatch(/T-Qwen4's tested settings \(temperature 0.8, top_k 40, min_p 0.05\)/);
+    expect(by('Images')[0]).toEqual({ name: 'Images', level: 'info', detail: 'T-Qwen4 is text only: screenshots reach it as text (the page text works)' });
   });
 });

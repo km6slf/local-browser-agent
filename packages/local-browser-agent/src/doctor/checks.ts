@@ -320,7 +320,9 @@ async function llamaCppChecks(fetch: Fetch, target: ModelTarget): Promise<{ slot
   }
   const modalities = obj(props?.modalities);
   if (modalities?.vision === true) checks.push({ name: 'Images', level: 'ok', detail: 'the server reads images (--mmproj)' });
-  else if (modalities?.vision === false) {
+  else if (modalities?.vision === false && qwen4) {
+    checks.push({ name: 'Images', level: 'info', detail: 'T-Qwen4 is text only: screenshots reach it as text (the page text works)' });
+  } else if (modalities?.vision === false) {
     checks.push({
       name: 'Images',
       level: 'info',
