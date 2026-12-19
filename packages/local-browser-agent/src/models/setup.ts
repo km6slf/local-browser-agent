@@ -190,7 +190,7 @@ export async function startServer(
     const python = findPython(sys);
     if (!python) throw new Error("T-Inkling's launcher needs Python 3.9 or later.");
     const launcher = await ensureLauncher(join(stateDir, 'models', 't-inkling'), sys, pins.launcher);
-    sys.log(`Starting T-Inkling with its launcher (64K context, images on, 127.0.0.1:${o.port}); log: ${log}`);
+    sys.log(`Starting T-Inkling with its launcher (${o.context ? `${Math.round(o.context / 1024)}K` : '64K'} context, images on, 127.0.0.1:${o.port}); log: ${log}`);
     const pid = sys.start(python.cmd, [...python.pre, launcher, ...launchArgs(tinklingOptions(o))], { log });
     state = { model, pid, url, log, startedAt: new Date().toISOString() };
   } else if (sys.platform === 'win32') {
