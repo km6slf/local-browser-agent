@@ -594,6 +594,13 @@ async function cmdInstall(argv: string[]): Promise<number> {
     ...(previous?.model ? { model: previous.model } : {}),
     ...(previous?.harnesses ? { harnesses: previous.harnesses } : {}),
   };
+  // Another OpenCode config than before: what was added to the old one says nothing about this one.
+  if (record.model && previous?.configPath && previous.configPath !== configPath) {
+    record.model = { ...record.model, addedProviders: [] };
+    delete record.model.previousModel;
+    if (record.harnesses?.opencode) delete record.harnesses.opencode;
+    out(`OpenCode's config is now ${configPath}: set the model up there with \`local-browser-agent connect opencode\`.`);
+  }
   mkdirSync(paths.dir, { recursive: true });
   writeFileSync(recordPath(paths), JSON.stringify(record, null, 2) + '\n');
 

@@ -114,6 +114,11 @@ export async function connectAndRecord(
     io.err(`${HARNESSES[id].title}: ${(e as Error).message}`);
     return null;
   }
+  // OpenCode: what uninstall undoes, as install's own model step records it.
+  if (c.opencode) {
+    if (c.opencode.addedProvider && !m.addedProviders.includes(m.providerId)) m.addedProviders.push(m.providerId);
+    if (c.opencode.previousModel !== undefined && m.previousModel === undefined) m.previousModel = c.opencode.previousModel;
+  }
   const before = record.harnesses?.[id];
   record.harnesses = {
     ...record.harnesses,

@@ -126,6 +126,7 @@ describe('setting an app up', () => {
     expect(c.run).toEqual(['opencode', '--standalone']);
     expect(c.env).toEqual({ OPENCODE_CONFIG_CONTENT: '{"model":"tinkling/t-inkling-2-mini-prime"}' });
     expect(c.backup).toBe(`${config}.bak-lba-1970-01-01T00-00-00-000Z`);
+    expect(c.opencode).toEqual({ addedProvider: true }); // the default was not changed: none to restore
     // Set up already and the default: nothing written, the background service as it is.
     writeFileSync(config, JSON.stringify({ ...written, model: 'tinkling/t-inkling-2-mini-prime' }));
     const again = await connectHarness('opencode', inkling, { sys: fakeSys(), opencodeConfig: config, cliPath: CLI, opencodeVersion: '2.5.1' });

@@ -79,6 +79,8 @@ export interface Connected {
   config?: string;
   /** Hermes: the profile made for the model when the default profile keeps its own. */
   profile?: string;
+  /** OpenCode: what uninstall needs to undo (the provider added; the default model before). */
+  opencode?: { addedProvider: boolean; previousModel?: string | null };
 }
 
 const lastLine = (s: string) => s.trim().split('\n').at(-1)?.trim().replace(/^"|"$/g, '') ?? '';
@@ -154,6 +156,7 @@ async function connectOpenCode(p: ModelProvider, o: ConnectOptions, now: Date): 
     changes,
     backup: copy,
     config: path,
+    opencode: { addedProvider: withModel.addedProvider, ...(withModel.previousModel !== undefined ? { previousModel: withModel.previousModel } : {}) },
   };
 }
 
