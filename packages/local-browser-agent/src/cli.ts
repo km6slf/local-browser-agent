@@ -58,6 +58,9 @@ import { tqwen4Home } from './models/tqwen4.js';
 import { healthy, readServerState, serverInfo, startServer, stopServer } from './models/setup.js';
 import { realSys } from './models/sys.js';
 import { removeModelConfig } from './install/opencode.js';
+import { HARNESSES, parseHarness, parseHarnessList, type HarnessId } from './harness/catalog.js';
+import { askHarnesses, cmdConnect, connectAndRecord, ensureHarness, launchHarness, type Io } from './harness/run.js';
+import { disconnectHarness } from './harness/connect.js';
 
 const USAGE = `local-browser-agent ${VERSION}
 
@@ -73,13 +76,24 @@ Commands:
          [--no-model] [--port <n>]      Open a browser with nanobrowser, paired, with its side panel and OpenCode's
                                         model; runs until the browser closes. Brave, else Edge; with neither,
                                         Chrome for Testing (downloaded once into the state directory)
+  launch opencode|hermes|openclaw [--project <dir>] [--install] [--make-default|--keep-default] [--no-open]
+         [--browser …]                  Start the model's server and the browser (in the background) if they do
+                                        not run, set the app up for the model and the browser tools if it never
+                                        was (or the model changed; installs a missing app after asking), then
+                                        open it in this terminal
+  connect [opencode|hermes|openclaw|all] [--install] [--make-default|--keep-default]
+                                        Set an app up for the model and nanobrowser's MCP server (backup first);
+                                        without an app: which are installed, tested and set up
   install [--download | --extension <dir> | --from-source <repo>] [--no-agent] [--config <path>] [--model …]
+          [--agents hermes,openclaw|all|none] [--install-agents]
                                         Register the nanobrowser MCP server and the "browser" agent in OpenCode
                                         (backup first; running it again changes nothing) and set up the extension:
                                         the fork's release (${RELEASE.tag}, SHA-256 checked) unless one is given or
                                         already installed; --download updates to that release. Then the model:
                                         it asks which one (or --model), downloads it, starts its server and sets
-                                        it up in OpenCode and for nanobrowser's own agent
+                                        it up in OpenCode and for nanobrowser's own agent; then which other
+                                        apps (Hermes Agent, OpenClaw) to set up too (or --agents; a missing one
+                                        is installed after asking, or with --install-agents)
   model status|use <model>|start|stop   The model: what is set up and running; switch to another; start or stop
                                         its server
   uninstall [--config <path>]           Undo install: remove the server, the agent and the model settings it added,
@@ -283,9 +297,43 @@ async function cmdStatus(argv: string[]): Promise<number> {
   return 0;
 }
 
-async function cmdLaunch(argv: string[]): Promise<number> {
-  const { values } = parseArgs({
+function harnessIo(ask?: Ask): Io {
+  return { out, err, sys: realSys(err), cliPath: CLI_PATH, ...(ask ? { ask } : {}) };
+}
+
+function defaultFlag(v: { 'make-default'?: boolean; 'keep-default'?: boolean }): { makeDefault?: boolean } | Error {
+  if (v['make-default'] && v['keep-default']) return new Error('--make-default and --keep-default contradict each other; pick one.');
+  return v['make-default'] ? { makeDefault: true } : v['keep-default'] ? { makeDefault: false } : {};
+}
+
+async function cmdConnectCli(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
     args: argv,
+    allowPositionals: true,
+    options: { install: { type: 'boolean' }, 'make-default': { type: 'boolean' }, 'keep-default': { type: 'boolean' } },
+  });
+  const ids = positionals.length ? parseHarnessList(positionals.join(',')) : [];
+  if (!ids) {
+    err(`connect: expected opencode, hermes, openclaw or all, not ${positionals.join(' ')}`);
+    return 2;
+  }
+  const d = defaultFlag(values);
+  if (d instanceof Error) {
+    err(d.message);
+    return 2;
+  }
+  const ask = interactiveAsk();
+  try {
+    return await cmdConnect(ids, { ...(values.install ? { install: true } : {}), ...d }, harnessIo(ask?.ask));
+  } finally {
+    ask?.close();
+  }
+}
+
+async function cmdLaunch(argv: string[]): Promise<number> {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
     options: {
       browser: { type: 'string' },
       extension: { type: 'string' },
@@ -293,8 +341,47 @@ async function cmdLaunch(argv: string[]): Promise<number> {
       port: { type: 'string' },
       'no-panel': { type: 'boolean' },
       'no-model': { type: 'boolean' },
+      project: { type: 'string' },
+      install: { type: 'boolean' },
+      'make-default': { type: 'boolean' },
+      'keep-default': { type: 'boolean' },
+      'no-open': { type: 'boolean' },
     },
   });
+  if (positionals.length) {
+    const id = parseHarness(positionals[0]!);
+    if (!id || positionals.length > 1) {
+      err(`launch: expected opencode, hermes or openclaw (or nothing, for the browser alone), not ${positionals.join(' ')}`);
+      return 2;
+    }
+    const d = defaultFlag(values);
+    if (d instanceof Error) {
+      err(d.message);
+      return 2;
+    }
+    const browserArgs = [
+      ...(values.browser ? ['--browser', values.browser] : []),
+      ...(values.extension ? ['--extension', values.extension] : []),
+      ...(values.profile ? ['--profile', values.profile] : []),
+    ];
+    const ask = interactiveAsk();
+    try {
+      return await launchHarness(
+        id,
+        {
+          browserArgs,
+          ...d,
+          ...(values.install ? { install: true } : {}),
+          ...(values.project ? { project: resolve(values.project) } : {}),
+          ...(values['no-open'] ? { noOpen: true } : {}),
+          ...(values.port ? { port: parsePort(values.port) } : {}),
+        },
+        harnessIo(ask?.ask),
+      );
+    } finally {
+      ask?.close();
+    }
+  }
   const paths = statePaths();
   const extensionDir = values.extension ?? readRecord(paths)?.extensionDir ?? join(paths.dir, 'extension');
   // A profile for each browser: one browser's profile is not for another to open.
@@ -451,11 +538,21 @@ async function cmdInstall(argv: string[]): Promise<number> {
       download: { type: 'boolean' },
       config: { type: 'string' },
       'no-agent': { type: 'boolean' },
+      agents: { type: 'string' },
+      'install-agents': { type: 'boolean' },
       ...MODEL_OPTIONS,
     },
   });
   const paths = statePaths();
   const previous = readRecord(paths);
+  let agents: HarnessId[] | null = null;
+  if (values.agents !== undefined) {
+    agents = parseHarnessList(values.agents);
+    if (!agents) {
+      err(`--agents: expected hermes, openclaw, opencode, all or none (comma-separated), not ${values.agents}`);
+      return 2;
+    }
+  }
   let choice: Choice | null = null;
   if (values.model !== undefined) {
     choice = parseChoice(values.model);
@@ -482,8 +579,9 @@ async function cmdInstall(argv: string[]): Promise<number> {
   const agent = values['no-agent'] ? null : templateAgent(TEMPLATE);
   const result = applyInstall(loaded.config, serverEntry(CLI_PATH), agent);
   const backups = [...(previous?.backups ?? [])];
+  let copy: string | null = null;
   if (result.changes.length) {
-    const copy = backup(configPath);
+    copy = backup(configPath);
     if (copy) backups.push(copy);
     writeConfig(configPath, result.config);
   }
@@ -494,12 +592,13 @@ async function cmdInstall(argv: string[]): Promise<number> {
     backups,
     installedAt: previous?.installedAt ?? new Date().toISOString(),
     ...(previous?.model ? { model: previous.model } : {}),
+    ...(previous?.harnesses ? { harnesses: previous.harnesses } : {}),
   };
   mkdirSync(paths.dir, { recursive: true });
   writeFileSync(recordPath(paths), JSON.stringify(record, null, 2) + '\n');
 
   out(result.changes.length ? `OpenCode (${configPath}): ${result.changes.join('; ')}.` : `OpenCode (${configPath}): already set up.`);
-  if (result.changes.length && backups.length) out(`Backup: ${backups[backups.length - 1]}`);
+  if (copy) out(`Backup: ${copy}`);
   if (result.changes.length && loaded.comments) out('Note: the comments in that file were not kept (the backup has them).');
   if (result.changes.length) out('Restart OpenCode (and its background service) so it loads the server.');
   out(`nanobrowser: ${extensionDir}`);
@@ -516,6 +615,16 @@ async function cmdInstall(argv: string[]): Promise<number> {
   } else if (previous?.model) {
     out(`Model: ${previous.model.providerId}/${previous.model.modelId} at ${previous.model.baseUrl} (change it: local-browser-agent model use <model>).`);
   }
+  // The other agent apps: asked the first time (in a terminal), or --agents. OpenCode is set up above.
+  if (record.model && !modelFailed) {
+    const io = harnessIo(ask?.ask);
+    const ids = (agents ?? (previous?.harnesses ? [] : await askHarnesses(io))).filter((id) => id !== 'opencode');
+    for (const id of ids) {
+      out(`== ${HARNESSES[id].title}`);
+      const e = await ensureHarness(id, io, values['install-agents'] ? true : undefined);
+      if (e.ok) await connectAndRecord(id, record, io, { fresh: e.fresh, version: e.version ?? null });
+    }
+  } else if (agents?.some((id) => id !== 'opencode')) out('Agent apps: not set up, as no model is (set one up, then: local-browser-agent connect <app>).');
   ask?.close();
   out('');
   out('Next:');
@@ -525,6 +634,7 @@ async function cmdInstall(argv: string[]): Promise<number> {
     out('  Run `local-browser-agent launch` once now, so the first OpenCode session does not wait for it.)');
   }
   out('  In OpenCode, pick the "browser" agent and ask for something on the web.');
+  out('  Or: local-browser-agent launch opencode|hermes|openclaw   (the model, the browser and the app, set up)');
   out('  Or use your everyday browser: load the build there (Developer mode → Load unpacked), turn on Settings →');
   out('  Outside agents in nanobrowser, and run `local-browser-agent pair <token>`.');
   out('  local-browser-agent doctor      checks the whole setup');
@@ -694,6 +804,13 @@ function cmdUninstall(argv: string[]): number {
   } else {
     out(`OpenCode (${configPath}): nothing of local-browser-agent's to remove.`);
   }
+  // Hermes and OpenClaw: the nanobrowser server goes; their model settings stay (backups listed).
+  for (const [id, h] of Object.entries(record?.harnesses ?? {}) as [HarnessId, NonNullable<InstallRecord['harnesses']>[HarnessId]][]) {
+    if (id === 'opencode' || !h) continue;
+    const done = disconnectHarness(id, realSys(err), h.profile);
+    out(done ?? `${HARNESSES[id].title}: could not remove the nanobrowser MCP server (is it still installed?).`);
+    out(`  Its model settings for ${h.model} stay${h.backups.length ? `; backups: ${h.backups.join(', ')}` : ''}.`);
+  }
   rmSync(recordPath(paths), { force: true });
   out(`Kept: ${paths.dir} (pairing, browser profiles, logs). Delete that folder to remove them too.`);
   if (record?.model?.choice === 't-inkling') {
@@ -802,6 +919,8 @@ export async function main(argv: string[]): Promise<number> {
       return cmdUninstall(rest);
     case 'model':
       return cmdModel(rest);
+    case 'connect':
+      return cmdConnectCli(rest);
     case '--version':
     case '-v':
       out(VERSION);

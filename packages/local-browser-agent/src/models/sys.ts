@@ -19,7 +19,11 @@ export interface Sys {
    * Runs a program to its end. `inherit` shows its output to the user (downloads with progress, builds); otherwise it
    * is captured.
    */
-  run(cmd: string, args: string[], opts?: { cwd?: string; env?: NodeJS.ProcessEnv; inherit?: boolean; timeoutMs?: number }): RunResult;
+  run(
+    cmd: string,
+    args: string[],
+    opts?: { cwd?: string; env?: NodeJS.ProcessEnv; inherit?: boolean; timeoutMs?: number; shell?: boolean; stdin?: boolean },
+  ): RunResult;
   /** Starts a program in the background, in a process group of its own, its output to `log`. Returns its pid. */
   start(cmd: string, args: string[], opts: { env?: NodeJS.ProcessEnv; log: string; cwd?: string }): number;
   alive(pid: number): boolean;
@@ -40,7 +44,8 @@ export function realSys(log: (line: string) => void): Sys {
       const r = spawnSync(cmd, args, {
         cwd: opts.cwd,
         env: opts.env ?? process.env,
-        stdio: opts.inherit ? ['ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
+        stdio: opts.inherit ? [opts.stdin ? 'inherit' : 'ignore', 'inherit', 'inherit'] : ['ignore', 'pipe', 'pipe'],
+        shell: opts.shell ?? false,
         encoding: 'utf8',
         timeout: opts.timeoutMs,
         windowsHide: true,

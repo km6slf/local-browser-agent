@@ -4,6 +4,8 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { StatePaths } from '../paths.js';
+import type { HarnessId } from '../harness/catalog.js';
+import type { HarnessRecord } from '../harness/run.js';
 import type { ModelRecord } from '../models/configure.js';
 
 type Json = Record<string, unknown>;
@@ -85,6 +87,8 @@ export function applyUninstall(original: Json, removeAgent: boolean): { config: 
 
 /** What `install` did, so `uninstall` undoes only that and `launch` finds the extension. */
 export interface InstallRecord {
+  /** Agent apps set up for the model (`connect`, `launch <app>`, install's --agents). */
+  harnesses?: Partial<Record<HarnessId, HarnessRecord>>;
   configPath: string;
   addedAgent: boolean;
   extensionDir?: string;

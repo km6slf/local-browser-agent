@@ -74,3 +74,5 @@ export async function downloadFile(
   renameSync(part, dest);
   return dest;
 }
+
+export const sha256Bytes = (data: Buffer | string) => createHash('sha256').update(data).digest('hex');
